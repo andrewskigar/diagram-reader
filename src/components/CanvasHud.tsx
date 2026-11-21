@@ -1,10 +1,12 @@
 import * as Popover from '@radix-ui/react-popover';
-import { HelpCircle, Maximize2, Minus, Plus } from 'lucide-react';
+import { HelpCircle, Map as MapIcon, Maximize2, Minus, Plus } from 'lucide-react';
 import { formatZoomPercent } from '../viewport/geometry';
 
 interface CanvasHudProps {
   scale: number;
+  minimapVisible: boolean;
   shortcutsOpen: boolean;
+  onToggleMinimap: () => void;
   onShortcutsOpenChange: (open: boolean) => void;
   onZoomOut: () => void;
   onZoomIn: () => void;
@@ -18,6 +20,7 @@ const SHORTCUT_ITEMS: readonly { keys: string; label: string }[] = [
   { keys: '+ / -', label: 'Zoom in / out' },
   { keys: '0', label: 'Fit Diagram to screen' },
   { keys: '1', label: 'Reset zoom to 1:1 (100%)' },
+  { keys: 'M', label: 'Toggle minimap' },
   { keys: '[ / ]', label: 'Previous / next Diagram' },
   { keys: 'Alt+← / →', label: 'Previous / next Diagram' },
   { keys: 'Ctrl+V', label: 'Open pasted Document' },
@@ -27,7 +30,9 @@ const SHORTCUT_ITEMS: readonly { keys: string; label: string }[] = [
 
 export function CanvasHud({
   scale,
+  minimapVisible,
   shortcutsOpen,
+  onToggleMinimap,
   onShortcutsOpenChange,
   onZoomOut,
   onZoomIn,
@@ -114,6 +119,25 @@ export function CanvasHud({
         style={{ backgroundColor: 'var(--border-subtle)' }}
         aria-hidden="true"
       />
+
+      <button
+        type="button"
+        aria-label="Toggle minimap"
+        aria-pressed={minimapVisible}
+        title="Toggle minimap (M)"
+        onClick={onToggleMinimap}
+        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-[var(--surface-subtle)]"
+        style={
+          minimapVisible
+            ? {
+                backgroundColor: 'var(--surface-subtle)',
+                color: 'var(--accent-primary)',
+              }
+            : { color: 'var(--ink-secondary)' }
+        }
+      >
+        <MapIcon className="h-3.5 w-3.5" />
+      </button>
 
       <Popover.Root open={shortcutsOpen} onOpenChange={onShortcutsOpenChange}>
         <Popover.Trigger asChild>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DiagramRenderResult } from '../mermaid/renderDiagram';
 import { useViewportController } from '../viewport/useViewportController';
 import { CanvasHud } from './CanvasHud';
+import { Minimap } from './Minimap';
 
 export interface RenderedDiagramState {
   readonly diagramId: string;
@@ -36,6 +37,7 @@ export function DiagramCanvas({
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [minimapVisible, setMinimapVisible] = useState(true);
 
   const svgMarkup = rendered?.result.ok ? rendered.result.svg : null;
   const diagramKey = rendered?.result.ok ? rendered.diagramId : null;
@@ -68,6 +70,9 @@ export function DiagramCanvas({
       } else if (event.key === '1') {
         event.preventDefault();
         controller.resetToOneToOne();
+      } else if (event.key === 'm' || event.key === 'M') {
+        event.preventDefault();
+        setMinimapVisible((visible) => !visible);
       } else if (event.key === '?') {
         event.preventDefault();
         setShortcutsOpen((open) => !open);
@@ -185,13 +190,25 @@ export function DiagramCanvas({
 
       <CanvasHud
         scale={controller.viewport.scale}
+        minimapVisible={minimapVisible}
         shortcutsOpen={shortcutsOpen}
+        onToggleMinimap={() => setMinimapVisible((visible) => !visible)}
         onShortcutsOpenChange={setShortcutsOpen}
         onZoomOut={controller.zoomOut}
         onZoomIn={controller.zoomIn}
         onFit={controller.fit}
         onResetOneToOne={controller.resetToOneToOne}
       />
+
+      {minimapVisible && controller.isReady && (
+        <Minimap
+          svg={rendered.result.svg}
+          diagramSize={controller.diagramSize}
+          containerSize={controller.containerSize}
+          viewport={controller.viewport}
+          onNavigate={controller.setViewportDirect}
+        />
+      )}
     </div>
   );
 }

@@ -4,11 +4,11 @@
 
 **Blocked by:** 03: Interactive viewport — zoom-to-cursor, drag pan, Fit / 1:1 controls, and shortcuts HUD
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A Minimap toggle button in the floating bottom HUD shows and hides the corner minimap cleanly.
-- [ ] When visible on a rendered Diagram, the minimap displays a scaled preview of the entire Diagram and a live rectangle accurately representing the visible portion of the canvas.
-- [ ] Zooming or panning the main canvas updates the minimap viewport rectangle synchronously without lag.
-- [ ] Clicking or dragging inside the minimap smoothly pans the main canvas so the clicked/dragged region is centered in the viewport.
-- [ ] Switching Diagrams, switching themes, or replacing the Document updates the minimap preview accurately (and hides it when no valid Diagram is rendered).
-- [ ] Pure-function Vitest tests cover minimap-to-canvas coordinate mapping, and Playwright E2E tests verify minimap toggle, live rectangle updates on zoom/pan, and click/drag navigation.
+- [x] A Minimap toggle button in the floating bottom HUD shows and hides the corner minimap cleanly.
+- [x] When visible on a rendered Diagram, the minimap displays a scaled preview of the entire Diagram and a live rectangle accurately representing the visible portion of the canvas.
+- [x] Zooming or panning the main canvas updates the minimap viewport rectangle synchronously without lag.
+- [x] Clicking or dragging inside the minimap smoothly pans the main canvas so the clicked/dragged region is centered in the viewport.
+- [x] Switching Diagrams, switching themes, or replacing the Document updates the minimap preview accurately (and hides it when no valid Diagram is rendered).
+- [x] Pure-function Vitest tests cover minimap-to-canvas coordinate mapping, and Playwright E2E tests verify minimap toggle, live rectangle updates on zoom/pan, and click/drag navigation.
