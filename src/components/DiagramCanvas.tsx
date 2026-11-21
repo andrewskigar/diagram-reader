@@ -6,15 +6,10 @@ import {
   type DiagramSearchMatch,
 } from '../mermaid/diagramSearch';
 import type { DiagramRenderResult } from '../mermaid/renderDiagram';
-import {
-  extractSequenceParticipants,
-  type SequenceParticipantHeader,
-} from '../mermaid/sequenceParticipants';
 import { useViewportController } from '../viewport/useViewportController';
 import { CanvasHud } from './CanvasHud';
 import { Minimap } from './Minimap';
 import { SearchBar } from './SearchBar';
-import { StickyParticipantHeaders } from './StickyParticipantHeaders';
 
 export interface RenderedDiagramState {
   readonly diagramId: string;
@@ -48,9 +43,6 @@ export function DiagramCanvas({
   const stageRef = useRef<HTMLDivElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [minimapVisible, setMinimapVisible] = useState(true);
-  const [sequenceParticipants, setSequenceParticipants] = useState<
-    readonly SequenceParticipantHeader[]
-  >([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMatches, setSearchMatches] = useState<
     readonly DiagramSearchMatch[]
@@ -58,7 +50,6 @@ export function DiagramCanvas({
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const svgMarkup = rendered?.result.ok ? rendered.result.svg : null;
-  const diagramType = rendered?.result.ok ? rendered.result.diagramType : null;
   const diagramKey = rendered?.result.ok ? rendered.diagramId : null;
 
   const controller = useViewportController({
@@ -80,15 +71,6 @@ export function DiagramCanvas({
   useEffect(() => {
     resetSearchState();
   }, [documentKey, diagramKey, resetSearchState]);
-
-  useLayoutEffect(() => {
-    if (!svgMarkup || diagramType !== 'sequence' || !stageRef.current) {
-      setSequenceParticipants([]);
-      return;
-    }
-
-    setSequenceParticipants(extractSequenceParticipants(stageRef.current));
-  }, [svgMarkup, diagramType]);
 
   // Compute non-destructive search highlight rectangles in unscaled stage coordinates
   useLayoutEffect(() => {
@@ -319,14 +301,6 @@ export function DiagramCanvas({
           )}
         </div>
       </div>
-
-      {controller.isReady && sequenceParticipants.length > 0 && (
-        <StickyParticipantHeaders
-          participants={sequenceParticipants}
-          viewport={controller.viewport}
-          diagramHeight={controller.diagramSize.height}
-        />
-      )}
 
       <SearchBar
         open={searchOpen}
