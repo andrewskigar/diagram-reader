@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DiagramCanvas } from './components/DiagramCanvas';
+import { DropOverlay } from './components/DropOverlay';
 import { EmptyState } from './components/EmptyState';
+import { PasteDialog } from './components/PasteDialog';
 import { TopHud } from './components/TopHud';
 import { extractDocument, type Document } from './domain/document';
 import {
@@ -8,16 +11,53 @@ import {
   type DiagramRenderResult,
 } from './mermaid/renderDiagram';
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.isContentEditable
+  );
+}
+
 export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
+
   const [activeDocument, setActiveDocument] = useState<Document | null>(null);
+  const [activeDiagramIndex, setActiveDiagramIndex] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
   const [renderResult, setRenderResult] = useState<DiagramRenderResult | null>(
     null,
   );
   const [isRendering, setIsRendering] = useState(false);
 
-  const activeDiagram = activeDocument?.diagrams[0] ?? null;
+  const diagrams = activeDocument?.diagrams ?? [];
+  const activeDiagram = diagrams[activeDiagramIndex] ?? null;
+
+  const loadRawDocument = useCallback((rawText: string, filename?: string) => {
+    const extracted = extractDocument(rawText, filename);
+    if (!extracted.ok) {
+      if (extracted.reason === 'no-diagrams') {
+        setNotice(
+          filename
+            ? `No Mermaid diagrams found in ${filename}.`
+            : 'No Mermaid diagrams found in pasted Document.',
+        );
+      } else {
+        setNotice('Selected Document is empty.');
+      }
+      return;
+    }
+
+    setNotice(null);
+    setActiveDocument(extracted.document);
+    setActiveDiagramIndex(0);
+  }, []);
 
   useEffect(() => {
     if (!activeDiagram) {
@@ -40,6 +80,49 @@ export function App() {
     };
   }, [activeDiagram]);
 
+  // Global Ctrl+V paste outside inputs/textareas
+  useEffect(() => {
+    function handlePaste(event: ClipboardEvent) {
+      if (pasteDialogOpen) return;
+      if (isEditableElement(globalThis.document.activeElement)) return;
+      const text = event.clipboardData?.getData('text/plain');
+      if (!text || !text.trim()) return;
+      event.preventDefault();
+      loadRawDocument(text);
+    }
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [loadRawDocument, pasteDialogOpen]);
+
+  // Multi-Diagram keyboard navigation ([ / ] and Alt+ArrowLeft / Alt+ArrowRight)
+  useEffect(() => {
+    if (diagrams.length <= 1) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (pasteDialogOpen) return;
+      if (isEditableElement(event.target)) return;
+
+      const isPrev =
+        (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === '[') ||
+        (event.altKey && event.key === 'ArrowLeft');
+      const isNext =
+        (!event.ctrlKey && !event.metaKey && !event.altKey && event.key === ']') ||
+        (event.altKey && event.key === 'ArrowRight');
+
+      if (isPrev) {
+        event.preventDefault();
+        setActiveDiagramIndex((idx) => Math.max(0, idx - 1));
+      } else if (isNext) {
+        event.preventDefault();
+        setActiveDiagramIndex((idx) => Math.min(diagrams.length - 1, idx + 1));
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [diagrams.length, pasteDialogOpen]);
+
   function openFilePicker() {
     fileInputRef.current?.click();
   }
@@ -50,18 +133,55 @@ export function App() {
     if (!file) return;
 
     const text = await file.text();
-    const extracted = extractDocument(text, file.name);
-    if (!extracted.ok) {
-      setNotice('Selected Document is empty.');
-      return;
-    }
+    loadRawDocument(text, file.name);
+  }
 
-    setNotice(null);
-    setActiveDocument(extracted.document);
+  function hasFilePayload(event: React.DragEvent): boolean {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  }
+
+  function handleDragEnter(event: React.DragEvent) {
+    if (!hasFilePayload(event)) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFile(true);
+  }
+
+  function handleDragOver(event: React.DragEvent) {
+    if (!hasFilePayload(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  }
+
+  function handleDragLeave(event: React.DragEvent) {
+    if (!hasFilePayload(event)) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFile(false);
+    }
+  }
+
+  async function handleDrop(event: React.DragEvent) {
+    event.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDraggingFile(false);
+
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+
+    const text = await file.text();
+    loadRawDocument(text, file.name);
   }
 
   return (
-    <main className="drafting-canvas relative h-full w-full">
+    <main
+      className="drafting-canvas relative h-full w-full"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
       <input
         ref={fileInputRef}
         type="file"
@@ -73,28 +193,52 @@ export function App() {
 
       <TopHud
         documentTitle={activeDocument?.title ?? null}
+        diagrams={diagrams}
+        activeDiagramIndex={activeDiagramIndex}
+        onSelectDiagram={setActiveDiagramIndex}
         onOpenClick={openFilePicker}
+        onPasteClick={() => setPasteDialogOpen(true)}
       />
 
       {activeDocument && notice && (
         <div
           role="status"
-          className="fixed top-16 left-1/2 z-30 -translate-x-1/2 rounded-lg border px-3.5 py-2 text-xs font-medium shadow-sm"
+          className="fixed top-16 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium shadow-sm"
           style={{
             backgroundColor: 'var(--danger-surface)',
             borderColor: 'var(--danger-border)',
             color: 'var(--danger-ink)',
           }}
         >
-          {notice}
+          <span>{notice}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notice"
+            onClick={() => setNotice(null)}
+            className="cursor-pointer rounded p-0.5 opacity-75 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
       {activeDocument ? (
         <DiagramCanvas renderResult={renderResult} isRendering={isRendering} />
       ) : (
-        <EmptyState onOpenClick={openFilePicker} notice={notice} />
+        <EmptyState
+          onOpenClick={openFilePicker}
+          onPasteClick={() => setPasteDialogOpen(true)}
+          notice={notice}
+        />
       )}
+
+      <DropOverlay visible={isDraggingFile} />
+
+      <PasteDialog
+        open={pasteDialogOpen}
+        onOpenChange={setPasteDialogOpen}
+        onSubmit={(text) => loadRawDocument(text)}
+      />
     </main>
   );
 }

@@ -1,23 +1,34 @@
-import { FileCode2, FolderOpen } from 'lucide-react';
+import { ClipboardPaste, FileCode2, FolderOpen } from 'lucide-react';
+import type { Diagram } from '../domain/document';
+import { DiagramSwitcher } from './DiagramSwitcher';
 
 interface TopHudProps {
   documentTitle: string | null;
+  diagrams: readonly Diagram[];
+  activeDiagramIndex: number;
+  onSelectDiagram: (index: number) => void;
   onOpenClick: () => void;
+  onPasteClick: () => void;
 }
 
-export function TopHud({ documentTitle, onOpenClick }: TopHudProps) {
+export function TopHud({
+  documentTitle,
+  diagrams,
+  activeDiagramIndex,
+  onSelectDiagram,
+  onOpenClick,
+  onPasteClick,
+}: TopHudProps) {
   return (
-    <header
-      className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between px-4 py-3"
-    >
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-3 px-4 py-3">
       <div
-        className="pointer-events-auto flex items-center gap-3 rounded-lg border px-3 py-1.5 shadow-sm backdrop-blur-md"
+        className="pointer-events-auto flex min-w-0 items-center gap-3 rounded-lg border px-3 py-1.5 shadow-sm backdrop-blur-md"
         style={{
           backgroundColor: 'var(--surface-hud)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <span
             className="flex h-6 w-6 items-center justify-center rounded-md"
             style={{
@@ -36,12 +47,12 @@ export function TopHud({ documentTitle, onOpenClick }: TopHudProps) {
         {documentTitle && (
           <>
             <span
-              className="h-4 w-px"
+              className="h-4 w-px shrink-0"
               style={{ backgroundColor: 'var(--border-subtle)' }}
               aria-hidden="true"
             />
             <span
-              className="max-w-[320px] truncate text-xs font-medium"
+              className="max-w-[220px] truncate text-xs font-medium"
               style={{
                 fontFamily: 'var(--font-mono)',
                 color: 'var(--ink-secondary)',
@@ -54,13 +65,29 @@ export function TopHud({ documentTitle, onOpenClick }: TopHudProps) {
         )}
       </div>
 
+      <DiagramSwitcher
+        diagrams={diagrams}
+        activeIndex={activeDiagramIndex}
+        onSelect={onSelectDiagram}
+      />
+
       <div
-        className="pointer-events-auto flex items-center gap-2 rounded-lg border p-1 shadow-sm backdrop-blur-md"
+        className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-lg border p-1 shadow-sm backdrop-blur-md"
         style={{
           backgroundColor: 'var(--surface-hud)',
           borderColor: 'var(--border-subtle)',
         }}
       >
+        <button
+          type="button"
+          onClick={onPasteClick}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+          style={{ color: 'var(--ink-secondary)' }}
+        >
+          <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+          Paste
+        </button>
+
         <button
           type="button"
           onClick={onOpenClick}

@@ -1,11 +1,16 @@
-import { FolderOpen } from 'lucide-react';
+import { ClipboardPaste, FolderOpen } from 'lucide-react';
 
 interface EmptyStateProps {
   onOpenClick: () => void;
+  onPasteClick: () => void;
   notice?: string | null;
 }
 
-export function EmptyState({ onOpenClick, notice }: EmptyStateProps) {
+export function EmptyState({
+  onOpenClick,
+  onPasteClick,
+  notice,
+}: EmptyStateProps) {
   return (
     <section
       className="flex h-full w-full items-center justify-center p-6"
@@ -58,8 +63,19 @@ export function EmptyState({ onOpenClick, notice }: EmptyStateProps) {
           className="mt-2 text-sm leading-relaxed"
           style={{ color: 'var(--ink-secondary)' }}
         >
-          Select a standalone <code className="font-mono text-xs">.mmd</code>{' '}
-          Document to inspect its Diagram locally in your browser.
+          Open or drop a <code className="font-mono text-xs">.mmd</code> or{' '}
+          <code className="font-mono text-xs">.md</code> Document, or press{' '}
+          <kbd
+            className="rounded border px-1.5 py-0.5 text-[11px]"
+            style={{
+              fontFamily: 'var(--font-mono)',
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--surface-subtle)',
+            }}
+          >
+            Ctrl+V
+          </kbd>{' '}
+          to inspect pasted Mermaid text.
         </p>
 
         {notice && (
@@ -76,7 +92,7 @@ export function EmptyState({ onOpenClick, notice }: EmptyStateProps) {
           </div>
         )}
 
-        <div className="mt-6 flex justify-center">
+        <div className="mt-6 flex items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={onOpenClick}
@@ -84,6 +100,19 @@ export function EmptyState({ onOpenClick, notice }: EmptyStateProps) {
           >
             <FolderOpen className="h-4 w-4" aria-hidden="true" />
             Open Document
+          </button>
+
+          <button
+            type="button"
+            onClick={onPasteClick}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--ink-primary)',
+            }}
+          >
+            <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
+            Paste
           </button>
         </div>
       </div>
