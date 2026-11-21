@@ -29,14 +29,19 @@ export function StickyParticipantHeaders({
       className="pointer-events-none fixed inset-x-0 z-10 h-11 overflow-hidden border-b backdrop-blur-sm"
       style={{
         top: STICKY_HEADER_TOP_OFFSET,
-        backgroundColor: 'color-mix(in srgb, var(--surface-canvas) 84%, transparent)',
+        backgroundColor:
+          'color-mix(in srgb, var(--surface-canvas) 84%, transparent)',
         borderColor: 'var(--border-subtle)',
       }}
     >
       <div className="relative h-full w-full">
         {participants.map((participant) => {
-          const left = viewport.x + participant.left * viewport.scale;
-          const width = Math.max(48, participant.width * viewport.scale);
+          const rawWidth = participant.rect.width * viewport.scale;
+          const width = Math.max(48, rawWidth);
+          const centerX =
+            viewport.x +
+            (participant.rect.x + participant.rect.width / 2) * viewport.scale;
+          const left = centerX - width / 2;
 
           return (
             <div
@@ -54,7 +59,9 @@ export function StickyParticipantHeaders({
               }}
               title={participant.label}
             >
-              <span className="truncate leading-tight">{participant.label}</span>
+              <span className="truncate leading-tight">
+                {participant.label}
+              </span>
             </div>
           );
         })}

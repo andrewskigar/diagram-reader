@@ -14,6 +14,7 @@ import {
 } from './geometry';
 
 const STEP_ZOOM_FACTOR = 1.25;
+const LINE_DELTA_PX = 24;
 const INITIAL_VIEWPORT: ViewportTransform = { x: 0, y: 0, scale: 1 };
 
 interface UseViewportControllerOptions {
@@ -21,7 +22,7 @@ interface UseViewportControllerOptions {
   stageRef: React.RefObject<HTMLDivElement | null>;
   documentKey: number;
   diagramKey: string | null;
-  svgSignature: string | null;
+  svgMarkup: string | null;
 }
 
 export interface ViewportController {
@@ -35,10 +36,20 @@ export interface ViewportController {
   readonly fit: () => void;
   readonly resetToOneToOne: () => void;
   readonly centerOnRect: (rect: Rect) => void;
-  readonly setViewportDirect: (next: ViewportTransform) => void;
+  readonly setViewport: (next: ViewportTransform) => void;
   readonly handlePointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   readonly handlePointerMove: (event: React.PointerEvent<HTMLDivElement>) => void;
   readonly handlePointerUp: (event: React.PointerEvent<HTMLDivElement>) => void;
+}
+
+function normalizeWheelDeltaY(event: WheelEvent, pageHeight: number): number {
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+    return event.deltaY * LINE_DELTA_PX;
+  }
+  if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+    return event.deltaY * (pageHeight || 600);
+  }
+  return event.deltaY;
 }
 
 export function useViewportController({
@@ -46,9 +57,9 @@ export function useViewportController({
   stageRef,
   documentKey,
   diagramKey,
-  svgSignature,
+  svgMarkup,
 }: UseViewportControllerOptions): ViewportController {
-  const [viewport, setViewport] = useState<ViewportTransform>(INITIAL_VIEWPORT);
+  const [viewport, setViewportState] = useState<ViewportTransform>(INITIAL_VIEWPORT);
   const [containerSize, setContainerSize] = useState<Size>({ width: 0, height: 0 });
   const [diagramSize, setDiagramSize] = useState<Size>({ width: 0, height: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -69,7 +80,7 @@ export function useViewportController({
 
   const commitViewport = useCallback(
     (updater: ViewportTransform | ((prev: ViewportTransform) => ViewportTransform)) => {
-      setViewport((prev) => {
+      setViewportState((prev) => {
         const next = typeof updater === 'function' ? updater(prev) : updater;
         if (activeKeyRef.current) {
           savedByDiagramRef.current.set(activeKeyRef.current, next);
@@ -99,7 +110,7 @@ export function useViewportController({
 
   // Measure rendered SVG stage and initialize/restore transform before paint
   useLayoutEffect(() => {
-    if (!diagramKey || !svgSignature) {
+    if (!diagramKey || !svgMarkup) {
       activeKeyRef.current = null;
       setIsReady(false);
       return;
@@ -121,7 +132,7 @@ export function useViewportController({
 
     const saved = savedByDiagramRef.current.get(cacheKey);
     if (saved) {
-      setViewport(saved);
+      setViewportState(saved);
     } else {
       const fitted = fitToViewport(
         dSize,
@@ -130,15 +141,15 @@ export function useViewportController({
         DEFAULT_ZOOM_BOUNDS,
       );
       savedByDiagramRef.current.set(cacheKey, fitted);
-      setViewport(fitted);
+      setViewportState(fitted);
     }
     setIsReady(true);
-  }, [containerRef, stageRef, documentKey, diagramKey, svgSignature]);
+  }, [containerRef, stageRef, documentKey, diagramKey, svgMarkup]);
 
   // Non-passive wheel listener for smooth cursor-anchored zoom / trackpad pinch
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || !svgSignature) return;
+    if (!container || !svgMarkup) return;
 
     function handleWheel(event: WheelEvent) {
       event.preventDefault();
@@ -147,15 +158,16 @@ export function useViewportController({
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
       };
+      const deltaY = normalizeWheelDeltaY(event, rect.height);
       const intensity = event.ctrlKey ? 0.01 : 0.0018;
-      const factor = Math.exp(-event.deltaY * intensity);
+      const factor = Math.exp(-deltaY * intensity);
 
       commitViewport((prev) => zoomAtPoint(prev, cursor, factor, DEFAULT_ZOOM_BOUNDS));
     }
 
     container.addEventListener('wheel', handleWheel, { passive: false });
     return () => container.removeEventListener('wheel', handleWheel);
-  }, [containerRef, svgSignature, commitViewport]);
+  }, [containerRef, svgMarkup, commitViewport]);
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {
@@ -200,13 +212,6 @@ export function useViewportController({
       commitViewport((prev) =>
         centerOnDiagramRect(rect, containerSizeRef.current, prev.scale),
       );
-    },
-    [commitViewport],
-  );
-
-  const setViewportDirect = useCallback(
-    (next: ViewportTransform) => {
-      commitViewport(next);
     },
     [commitViewport],
   );
@@ -268,7 +273,7 @@ export function useViewportController({
     fit,
     resetToOneToOne,
     centerOnRect,
-    setViewportDirect,
+    setViewport: commitViewport,
     handlePointerDown,
     handlePointerMove,
     handlePointerUp,

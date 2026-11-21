@@ -1,11 +1,11 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const TALL_SEQUENCE_MMD = `sequenceDiagram
   autonumber
-  participant Client as Web Client
+  actor Client as Web Client
   participant Gateway as API Gateway
   participant Auth as Auth Service
-  participant Ledger as Order Ledger
+  participant Ledger@{ "type": "database", "alias": "Order Ledger" }
 
   Client->>Gateway: Step 1 - Start session
   Gateway->>Auth: Step 2 - Verify token
@@ -37,7 +37,7 @@ const FLOWCHART_MMD = `flowchart TD
 `;
 
 test.describe('Ticket 06: Sticky participant headers for tall sequence Diagrams', () => {
-  test('pins participant headers aligned with lifelines when panned down and hides when back at top', async ({
+  test('pins participant, actor, and database headers aligned with lifelines and hides when back at top', async ({
     page,
   }) => {
     await page.goto('/');
@@ -74,26 +74,24 @@ test.describe('Ticket 06: Sticky participant headers for tall sequence Diagrams'
 
     await page.mouse.move(cx, cy);
     await page.mouse.down();
-    await page.mouse.move(cx, cy - 320, { steps: 10 });
+    await page.mouse.move(cx, cy - 360, { steps: 10 });
     await page.mouse.up();
 
-    // Sticky participant headers appear with all participants
+    // Sticky participant headers appear for ALL participant types (actor, participant, database)
     await expect(stickyStrip).toBeVisible();
-    // Verify horizontal alignment between every sticky header and its matching underlying actor box
-    const expectedActors: readonly { name: string; label: string }[] = [
-      { name: 'Client', label: 'Web Client' },
+    const headers = stickyStrip.getByTestId('sticky-participant-header');
+    await expect(headers).toHaveCount(4);
+
+    for (const label of ['Web Client', 'API Gateway', 'Auth Service', 'Order Ledger']) {
+      await expect(headers.filter({ hasText: label })).toBeVisible();
+    }
+
+    // Verify horizontal alignment between sticky headers and their matching top participant boxes
+    for (const actor of [
       { name: 'Gateway', label: 'API Gateway' },
       { name: 'Auth', label: 'Auth Service' },
-      { name: 'Ledger', label: 'Order Ledger' },
-    ];
-
-    for (const actor of expectedActors) {
-      const stickyHeader = stickyStrip
-        .getByTestId('sticky-participant-header')
-        .filter({ hasText: actor.label });
-      await expect(stickyHeader).toBeVisible();
-
-      const stickyBox = await stickyHeader.boundingBox();
+    ]) {
+      const stickyBox = await headers.filter({ hasText: actor.label }).boundingBox();
       const topActorRect = await stageSvg
         .locator(`rect.actor-top[name="${actor.name}"]`)
         .boundingBox();
@@ -122,7 +120,6 @@ test.describe('Ticket 06: Sticky participant headers for tall sequence Diagrams'
 
     await expect(page.locator('[data-testid="diagram-stage"] svg')).toBeVisible();
 
-    // Zoom in and drag upward aggressively
     await page.keyboard.press('1');
     await page.keyboard.press('+');
     await page.keyboard.press('+');

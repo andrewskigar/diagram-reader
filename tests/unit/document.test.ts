@@ -3,7 +3,7 @@ import { extractDocument } from '../../src/domain/document';
 
 describe('extractDocument', () => {
   describe('standalone .mmd Documents', () => {
-    it('creates a single-Diagram Document from a standalone .mmd file', () => {
+    it('creates a single-Diagram Document from a standalone .mmd Document', () => {
       const raw = `sequenceDiagram
   Alice->>Bob: Hello Bob
   Bob-->>Alice: Hi Alice`;

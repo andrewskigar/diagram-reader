@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isEditableElement } from '../dom/domHelpers';
 import {
   findDiagramMatches,
   type DiagramSearchMatch,
@@ -26,19 +27,10 @@ interface DiagramCanvasProps {
   isRendering: boolean;
   shortcutsDisabled: boolean;
   searchOpen: boolean;
-  onSearchOpenChange: (open: boolean) => void;
+  searchFocusNonce: number;
+  onOpenSearch: () => void;
+  onCloseSearch: () => void;
   svgHostRef: React.RefObject<HTMLDivElement | null>;
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable
-  );
 }
 
 export function DiagramCanvas({
@@ -47,7 +39,9 @@ export function DiagramCanvas({
   isRendering,
   shortcutsDisabled,
   searchOpen,
-  onSearchOpenChange,
+  searchFocusNonce,
+  onOpenSearch,
+  onCloseSearch,
   svgHostRef,
 }: DiagramCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -58,9 +52,9 @@ export function DiagramCanvas({
     readonly SequenceParticipantHeader[]
   >([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchMatches, setSearchMatches] = useState<readonly DiagramSearchMatch[]>(
-    [],
-  );
+  const [searchMatches, setSearchMatches] = useState<
+    readonly DiagramSearchMatch[]
+  >([]);
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
   const svgMarkup = rendered?.result.ok ? rendered.result.svg : null;
@@ -72,16 +66,20 @@ export function DiagramCanvas({
     stageRef,
     documentKey,
     diagramKey,
-    svgSignature: svgMarkup,
+    svgMarkup,
   });
 
-  // Reset search state cleanly whenever switching Documents or Diagrams
-  useEffect(() => {
+  const resetSearchState = useCallback(() => {
+    onCloseSearch();
     setSearchQuery('');
     setSearchMatches([]);
     setActiveMatchIndex(0);
-    onSearchOpenChange(false);
-  }, [documentKey, diagramKey, onSearchOpenChange]);
+  }, [onCloseSearch]);
+
+  // Reset search state cleanly whenever switching Documents or Diagrams
+  useEffect(() => {
+    resetSearchState();
+  }, [documentKey, diagramKey, resetSearchState]);
 
   useLayoutEffect(() => {
     if (!svgMarkup || diagramType !== 'sequence' || !stageRef.current) {
@@ -109,13 +107,10 @@ export function DiagramCanvas({
     }
   }, [searchOpen, searchQuery, svgMarkup, controller.centerOnRect]);
 
-  const closeSearch = useCallback(() => {
-    onSearchOpenChange(false);
-    setSearchQuery('');
-    setSearchMatches([]);
-    setActiveMatchIndex(0);
+  const handleCloseSearch = useCallback(() => {
+    resetSearchState();
     containerRef.current?.focus();
-  }, [onSearchOpenChange]);
+  }, [resetSearchState]);
 
   const stepMatch = useCallback(
     (delta: 1 | -1) => {
@@ -138,7 +133,7 @@ export function DiagramCanvas({
 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
-        onSearchOpenChange(true);
+        onOpenSearch();
         return;
       }
 
@@ -166,7 +161,7 @@ export function DiagramCanvas({
       } else if (event.key === 'Escape') {
         if (searchOpen) {
           event.preventDefault();
-          closeSearch();
+          handleCloseSearch();
         } else if (shortcutsOpen) {
           event.preventDefault();
           setShortcutsOpen(false);
@@ -181,8 +176,8 @@ export function DiagramCanvas({
     shortcutsDisabled,
     shortcutsOpen,
     searchOpen,
-    onSearchOpenChange,
-    closeSearch,
+    onOpenSearch,
+    handleCloseSearch,
     controller,
   ]);
 
@@ -335,13 +330,14 @@ export function DiagramCanvas({
 
       <SearchBar
         open={searchOpen}
+        focusNonce={searchFocusNonce}
         query={searchQuery}
         activeIndex={activeMatchIndex}
         totalMatches={searchMatches.length}
         onQueryChange={setSearchQuery}
         onNext={() => stepMatch(1)}
         onPrevious={() => stepMatch(-1)}
-        onClose={closeSearch}
+        onClose={handleCloseSearch}
       />
 
       <CanvasHud
@@ -362,7 +358,7 @@ export function DiagramCanvas({
           diagramSize={controller.diagramSize}
           containerSize={controller.containerSize}
           viewport={controller.viewport}
-          onNavigate={controller.setViewportDirect}
+          onNavigate={controller.setViewport}
         />
       )}
     </div>

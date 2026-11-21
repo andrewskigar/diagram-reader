@@ -8,12 +8,15 @@ import { DropOverlay } from './components/DropOverlay';
 import { EmptyState } from './components/EmptyState';
 import { PasteDialog } from './components/PasteDialog';
 import { TopHud } from './components/TopHud';
+import { isEditableElement } from './dom/domHelpers';
 import { extractDocument, type Document } from './domain/document';
 import {
   copyDiagramPngToClipboard,
   downloadDiagramPng,
   downloadDiagramSvg,
 } from './export/exportDiagram';
+import { useDocumentDrop } from './hooks/useDocumentDrop';
+import { useStatusToast } from './hooks/useStatusToast';
 import { renderMermaidDiagram } from './mermaid/renderDiagram';
 import {
   getThemeById,
@@ -22,66 +25,24 @@ import {
   type ThemeId,
 } from './theme/themes';
 
-interface StatusToast {
-  readonly tone: 'error' | 'info';
-  readonly message: string;
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable
-  );
-}
-
 export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const svgHostRef = useRef<HTMLDivElement>(null);
-  const dragDepthRef = useRef(0);
-  const toastTimerRef = useRef<number | null>(null);
 
   const [themeId, setThemeId] = useState<ThemeId>(() => resolveInitialTheme());
   const [documentKey, setDocumentKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<Document | null>(null);
   const [activeDiagramIndex, setActiveDiagramIndex] = useState(0);
-  const [toast, setToast] = useState<StatusToast | null>(null);
-  const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const [rendered, setRendered] = useState<RenderedDiagramState | null>(null);
   const [isRendering, setIsRendering] = useState(false);
 
+  const { toast, showToast, clearToast } = useStatusToast();
+
   const diagrams = activeDocument?.diagrams ?? [];
   const activeDiagram = diagrams[activeDiagramIndex] ?? null;
-
-  const showToast = useCallback(
-    (message: string, tone: 'error' | 'info', autoDismissMs?: number) => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = null;
-      }
-      setToast({ message, tone });
-      if (autoDismissMs) {
-        toastTimerRef.current = window.setTimeout(() => {
-          setToast(null);
-          toastTimerRef.current = null;
-        }, autoDismissMs);
-      }
-    },
-    [],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
 
   useLayoutEffect(() => {
     globalThis.document.documentElement.dataset.theme = themeId;
@@ -90,6 +51,15 @@ export function App() {
   const handleThemeChange = useCallback((nextTheme: ThemeId) => {
     setThemeId(nextTheme);
     persistTheme(nextTheme);
+  }, []);
+
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    setSearchFocusNonce((n) => n + 1);
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
   }, []);
 
   const loadRawDocument = useCallback(
@@ -109,13 +79,15 @@ export function App() {
         return;
       }
 
-      setToast(null);
+      clearToast();
       setDocumentKey((key) => key + 1);
       setActiveDocument(extracted.document);
       setActiveDiagramIndex(0);
     },
-    [showToast],
+    [showToast, clearToast],
   );
+
+  const { isDragging, dropHandlers } = useDocumentDrop(loadRawDocument);
 
   useEffect(() => {
     if (!activeDiagram) {
@@ -190,8 +162,15 @@ export function App() {
   const handleDownloadSvg = useCallback(() => {
     const svg = getActiveSvgElement();
     if (!svg || !activeDiagram) return;
-    downloadDiagramSvg(svg, activeDiagram.title, getThemeById(themeId));
-  }, [getActiveSvgElement, activeDiagram, themeId]);
+    void downloadDiagramSvg(svg, activeDiagram.title, getThemeById(themeId)).catch(
+      (err) => {
+        showToast(
+          err instanceof Error ? err.message : 'Failed to export SVG.',
+          'error',
+        );
+      },
+    );
+  }, [getActiveSvgElement, activeDiagram, themeId, showToast]);
 
   const handleDownloadPng = useCallback(() => {
     const svg = getActiveSvgElement();
@@ -223,68 +202,24 @@ export function App() {
   }
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const selected = event.target.files?.[0];
     event.target.value = '';
-    if (!file) return;
+    if (!selected) return;
 
-    const text = await file.text();
-    loadRawDocument(text, file.name);
-  }
-
-  function hasFilePayload(event: React.DragEvent): boolean {
-    return Array.from(event.dataTransfer?.types ?? []).includes('Files');
-  }
-
-  function handleDragEnter(event: React.DragEvent) {
-    if (!hasFilePayload(event)) return;
-    event.preventDefault();
-    dragDepthRef.current += 1;
-    setIsDraggingFile(true);
-  }
-
-  function handleDragOver(event: React.DragEvent) {
-    if (!hasFilePayload(event)) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  }
-
-  function handleDragLeave(event: React.DragEvent) {
-    if (!hasFilePayload(event)) return;
-    event.preventDefault();
-    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-    if (dragDepthRef.current === 0) {
-      setIsDraggingFile(false);
-    }
-  }
-
-  async function handleDrop(event: React.DragEvent) {
-    event.preventDefault();
-    dragDepthRef.current = 0;
-    setIsDraggingFile(false);
-
-    const file = event.dataTransfer?.files?.[0];
-    if (!file) return;
-
-    const text = await file.text();
-    loadRawDocument(text, file.name);
+    const text = await selected.text();
+    loadRawDocument(text, selected.name);
   }
 
   const hasValidDiagram = Boolean(rendered?.result.ok);
 
   return (
-    <main
-      className="drafting-canvas relative h-full w-full"
-      onDragEnter={handleDragEnter}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
+    <main className="drafting-canvas relative h-full w-full" {...dropHandlers}>
       <input
         ref={fileInputRef}
         type="file"
         accept=".mmd,.mermaid,.md,.markdown,.txt"
         className="sr-only"
-        aria-label="Open Mermaid Document file"
+        aria-label="Open Mermaid Document"
         onChange={handleFileChange}
       />
 
@@ -296,7 +231,7 @@ export function App() {
         canExport={hasValidDiagram}
         themeId={themeId}
         onSelectDiagram={setActiveDiagramIndex}
-        onSearchClick={() => setSearchOpen(true)}
+        onSearchClick={openSearch}
         onThemeChange={handleThemeChange}
         onDownloadSvg={handleDownloadSvg}
         onDownloadPng={handleDownloadPng}
@@ -334,7 +269,7 @@ export function App() {
           <button
             type="button"
             aria-label="Dismiss notice"
-            onClick={() => setToast(null)}
+            onClick={clearToast}
             className="cursor-pointer rounded p-0.5 opacity-75 hover:opacity-100"
           >
             <X className="h-3.5 w-3.5" />
@@ -349,7 +284,9 @@ export function App() {
           isRendering={isRendering}
           shortcutsDisabled={pasteDialogOpen}
           searchOpen={searchOpen}
-          onSearchOpenChange={setSearchOpen}
+          searchFocusNonce={searchFocusNonce}
+          onOpenSearch={openSearch}
+          onCloseSearch={closeSearch}
           svgHostRef={svgHostRef}
         />
       ) : (
@@ -360,7 +297,7 @@ export function App() {
         />
       )}
 
-      <DropOverlay visible={isDraggingFile} />
+      <DropOverlay visible={isDragging} />
 
       <PasteDialog
         open={pasteDialogOpen}

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const TALL_SEQUENCE_MMD = `sequenceDiagram
   autonumber

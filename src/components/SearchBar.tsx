@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 
 interface SearchBarProps {
   open: boolean;
+  focusNonce: number;
   query: string;
   activeIndex: number;
   totalMatches: number;
@@ -14,6 +15,7 @@ interface SearchBarProps {
 
 export function SearchBar({
   open,
+  focusNonce,
   query,
   activeIndex,
   totalMatches,
@@ -29,7 +31,7 @@ export function SearchBar({
       inputRef.current?.focus();
       inputRef.current?.select();
     }
-  }, [open]);
+  }, [open, focusNonce]);
 
   if (!open) return null;
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const SEARCH_SEQUENCE_MMD = `sequenceDiagram
   autonumber
@@ -6,7 +6,7 @@ const SEARCH_SEQUENCE_MMD = `sequenceDiagram
   participant Gateway as API Gateway
   participant Ledger as Order Ledger
 
-  Client->>Gateway: Create order request
+  Client->>Gateway: Create order<br/>request payload
   Gateway->>Ledger: Reserve inventory
   Ledger-->>Gateway: Inventory locked
   Gateway->>Ledger: Commit order record
@@ -19,7 +19,7 @@ const SEARCH_SEQUENCE_MMD = `sequenceDiagram
 `;
 
 test.describe('Ticket 07: In-diagram text search (Ctrl+F)', () => {
-  test('opens with Ctrl+F, highlights matches, cycles with Enter/Shift+Enter centering viewport, and clears on Escape', async ({
+  test('opens and refocuses with Ctrl+F, matches wrapped labels, cycles matches, and restores canvas focus on Escape', async ({
     page,
   }) => {
     await page.goto('/');
@@ -41,7 +41,6 @@ test.describe('Ticket 07: In-diagram text search (Ctrl+F)', () => {
     // Typing a query highlights all case-insensitive matches and reports current / total
     await searchInput.fill('order');
     const countBadge = page.getByTestId('search-match-count');
-    // "Order Ledger" (top + bottom mirrored = 2) + "Create order request" + "Commit order record" + "Order confirmed" + "Order receipt ready" = 6
     await expect(countBadge).toContainText(/^1 \/ [4-9]/);
 
     const highlights = page.getByTestId('search-highlight');
@@ -49,13 +48,16 @@ test.describe('Ticket 07: In-diagram text search (Ctrl+F)', () => {
     expect(totalHighlights).toBeGreaterThanOrEqual(4);
     await expect(page.locator('[data-testid="search-highlight"][data-active="true"]')).toHaveCount(1);
 
-    // Zoom in so centering on matches visibly moves the viewport
+    // Clicking canvas blurs search; pressing Ctrl+F again refocuses the open search input
     await page.getByRole('button', { name: /reset zoom to 100%/i }).click();
     await page.getByRole('button', { name: /zoom in/i }).click();
-    await searchInput.focus();
+    await expect(searchInput).not.toBeFocused();
+    await page.keyboard.press('Control+f');
+    await expect(searchInput).toBeFocused();
 
     // Cycle forward with Enter -> index advances to 2 / N and active match centers near viewport center
-    const canvasBox = await page.getByTestId('viewport-canvas').boundingBox();
+    const canvas = page.getByTestId('viewport-canvas');
+    const canvasBox = await canvas.boundingBox();
     expect(canvasBox).not.toBeNull();
     if (!canvasBox) return;
 
@@ -76,6 +78,11 @@ test.describe('Ticket 07: In-diagram text search (Ctrl+F)', () => {
     await page.keyboard.press('Shift+Enter');
     await expect(countBadge).toHaveText(`1 / ${totalHighlights}`);
 
+    // Matches phrases wrapped across <br/> / multiple <tspan> nodes
+    await searchInput.fill('order request');
+    await expect(countBadge).toHaveText('1 / 1');
+    await expect(highlights).toHaveCount(1);
+
     // Non-matching query displays 0 / 0 and removes highlights
     await searchInput.fill('nonexistent-xyz');
     await expect(countBadge).toHaveText('0 / 0');
@@ -95,13 +102,12 @@ test.describe('Ticket 07: In-diagram text search (Ctrl+F)', () => {
     });
     await expect(page.getByText('orders.mmd')).toBeVisible();
 
-    // Pressing canvas shortcut keys like '1' or '+' while focused in search input does NOT trigger canvas actions
+    // Escape closes search, clears highlights, and restores focus to canvas
     await searchInput.fill('status');
     await expect(countBadge).toContainText(/^1 \/ [2-9]/);
-
-    // Escape closes search, clears all highlights, and keeps Document intact
     await page.keyboard.press('Escape');
     await expect(searchInput).toHaveCount(0);
     await expect(highlights).toHaveCount(0);
+    await expect(canvas).toBeFocused();
   });
 });

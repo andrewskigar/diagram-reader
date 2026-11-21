@@ -1,12 +1,10 @@
-import type { ViewportTransform } from '../viewport/geometry';
+import { measureStageContext } from '../dom/domHelpers';
+import type { Rect, ViewportTransform } from '../viewport/geometry';
 
 export interface SequenceParticipantHeader {
   readonly id: string;
   readonly label: string;
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
+  readonly rect: Rect;
   readonly backgroundColor: string;
   readonly borderColor: string;
   readonly textColor: string;
@@ -14,25 +12,35 @@ export interface SequenceParticipantHeader {
 
 export const STICKY_HEADER_TOP_OFFSET = 64;
 
-function extractLabelFromGroup(group: Element | null, fallbackName: string | null): string {
-  if (group) {
-    const textEl =
-      group.querySelector('text.actor-box') ??
-      group.querySelector('text.actor') ??
-      group.querySelector('text');
+function readTextElement(textEl: Element): string {
+  const tspans = Array.from(textEl.querySelectorAll('tspan'))
+    .map((span) => span.textContent?.trim() ?? '')
+    .filter(Boolean);
+  if (tspans.length > 0) {
+    return tspans.join(' ');
+  }
+  return textEl.textContent?.trim() ?? '';
+}
 
-    if (textEl) {
-      const tspans = Array.from(textEl.querySelectorAll('tspan'))
-        .map((span) => span.textContent?.trim() ?? '')
-        .filter(Boolean);
-      if (tspans.length > 0) {
-        return tspans.join(' ');
-      }
-      const direct = textEl.textContent?.trim();
-      if (direct) return direct;
+function findTextNodeForActor(el: Element): Element | null {
+  const containers: (Element | null)[] = [
+    el.tagName.toLowerCase() === 'g' ? el : null,
+    el.parentElement,
+    el.closest('g[data-et="participant"]'),
+    el.parentElement?.parentElement ?? null,
+  ];
+
+  for (const container of containers) {
+    if (!container || container.tagName.toLowerCase() === 'svg') continue;
+    const textEl =
+      container.querySelector('text.actor-box') ??
+      container.querySelector('text.actor') ??
+      container.querySelector('text');
+    if (textEl && readTextElement(textEl)) {
+      return textEl;
     }
   }
-  return fallbackName?.trim() ?? '';
+  return null;
 }
 
 function readColorOrFallback(
@@ -46,28 +54,26 @@ function readColorOrFallback(
 export function extractSequenceParticipants(
   stageEl: HTMLElement,
 ): SequenceParticipantHeader[] {
-  const svg = stageEl.querySelector('svg');
-  if (!svg) return [];
+  const ctx = measureStageContext(stageEl);
+  if (!ctx) return [];
 
-  const stageRect = stageEl.getBoundingClientRect();
-  if (stageRect.width <= 0 || stageEl.offsetWidth <= 0) return [];
-  const scale = stageRect.width / stageEl.offsetWidth;
-  if (scale <= 0) return [];
+  const { svg, stageRect, scale } = ctx;
 
-  // Prefer Mermaid's explicit top-row actor boxes and actor stick-figures
+  // Cover all Mermaid 11 top participant shapes: participant rects, actor stick-figures,
+  // and database/entity/queue/boundary/control/collections groups
   let candidates: Element[] = Array.from(
-    svg.querySelectorAll('rect.actor-top, g.actor-man.actor-top'),
+    svg.querySelectorAll('rect.actor-top, g.actor-top'),
   );
 
   // Resilient fallback if a future Mermaid version omits .actor-top
   if (candidates.length === 0) {
-    const allRects = Array.from(svg.querySelectorAll('rect.actor'));
-    if (allRects.length > 0) {
+    const allActors = Array.from(svg.querySelectorAll('rect.actor, g.actor'));
+    if (allActors.length > 0) {
       const minTop = Math.min(
-        ...allRects.map((el) => el.getBoundingClientRect().top),
+        ...allActors.map((el) => el.getBoundingClientRect().top),
       );
-      candidates = allRects.filter(
-        (el) => Math.abs(el.getBoundingClientRect().top - minTop) < 12 * scale,
+      candidates = allActors.filter(
+        (el) => Math.abs(el.getBoundingClientRect().top - minTop) < 16 * scale,
       );
     }
   }
@@ -75,39 +81,49 @@ export function extractSequenceParticipants(
   const participants: SequenceParticipantHeader[] = [];
 
   for (const el of candidates) {
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
+    // Skip nested .actor-top elements whose ancestor is already in candidates
+    if (
+      el.parentElement?.closest('g.actor-top') &&
+      candidates.includes(el.parentElement.closest('g.actor-top')!)
+    ) {
+      continue;
+    }
 
-    const left = (rect.left - stageRect.left) / scale;
-    const top = (rect.top - stageRect.top) / scale;
-    const width = rect.width / scale;
-    const height = rect.height / scale;
+    const domRect = el.getBoundingClientRect();
+    if (domRect.width <= 0 || domRect.height <= 0) continue;
 
-    const centerX = left + width / 2;
+    const rect: Rect = {
+      x: (domRect.left - stageRect.left) / scale,
+      y: (domRect.top - stageRect.top) / scale,
+      width: domRect.width / scale,
+      height: domRect.height / scale,
+    };
+
+    const centerX = rect.x + rect.width / 2;
     const alreadyPresent = participants.some(
-      (existing) => Math.abs(existing.left + existing.width / 2 - centerX) < 4,
+      (existing) =>
+        Math.abs(existing.rect.x + existing.rect.width / 2 - centerX) < 6,
     );
     if (alreadyPresent) continue;
 
-    const group = el.tagName.toLowerCase() === 'g' ? el : el.parentElement;
-    const label = extractLabelFromGroup(group, el.getAttribute('name'));
+    const textNode = findTextNodeForActor(el);
+    const label =
+      (textNode ? readTextElement(textNode) : '') ||
+      el.getAttribute('name')?.trim() ||
+      '';
     if (!label) continue;
 
     const shapeForStyle =
       el.tagName.toLowerCase() === 'rect'
         ? el
-        : el.querySelector('circle, rect, line') ?? el;
+        : el.querySelector('rect, path, circle, ellipse, polygon') ?? el;
     const shapeStyle = globalThis.getComputedStyle(shapeForStyle);
-    const textNode = group?.querySelector('text') ?? null;
     const textStyle = textNode ? globalThis.getComputedStyle(textNode) : null;
 
     participants.push({
       id: `participant-${participants.length + 1}`,
       label,
-      left,
-      top,
-      width,
-      height,
+      rect,
       backgroundColor: readColorOrFallback(
         shapeStyle.fill,
         'var(--surface-card)',
@@ -116,14 +132,11 @@ export function extractSequenceParticipants(
         shapeStyle.stroke,
         'var(--accent-primary)',
       ),
-      textColor: readColorOrFallback(
-        textStyle?.fill,
-        'var(--ink-primary)',
-      ),
+      textColor: readColorOrFallback(textStyle?.fill, 'var(--ink-primary)'),
     });
   }
 
-  return participants.sort((a, b) => a.left - b.left);
+  return participants.sort((a, b) => a.rect.x - b.rect.x);
 }
 
 export function shouldShowStickyHeaders(
@@ -134,7 +147,9 @@ export function shouldShowStickyHeaders(
 ): boolean {
   if (participants.length === 0 || diagramHeight <= 0) return false;
 
-  const topRowBottom = Math.max(...participants.map((p) => p.top + p.height));
+  const topRowBottom = Math.max(
+    ...participants.map((p) => p.rect.y + p.rect.height),
+  );
   const topRowScreenBottom = viewport.y + topRowBottom * viewport.scale;
   const diagramScreenBottom = viewport.y + diagramHeight * viewport.scale;
 

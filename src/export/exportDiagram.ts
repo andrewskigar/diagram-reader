@@ -1,9 +1,20 @@
+import ibmPlex400Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url';
+import ibmPlex500Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url';
+import ibmPlex600Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2?url';
 import type { DiagramTheme } from '../theme/themes';
-import type { Size } from '../viewport/geometry';
+import type { Rect, Size } from '../viewport/geometry';
 
 const EXPORT_PADDING = 24;
 const MAX_CANVAS_DIMENSION = 8192;
 const MAX_CANVAS_PIXELS = 33_554_432;
+
+const BUNDLED_FONT_FACES: readonly { weight: number; url: string }[] = [
+  { weight: 400, url: ibmPlex400Url },
+  { weight: 500, url: ibmPlex500Url },
+  { weight: 600, url: ibmPlex600Url },
+];
+
+let cachedEmbeddedFontCssPromise: Promise<string> | null = null;
 
 export function sanitizeExportFilename(
   title: string,
@@ -50,19 +61,19 @@ interface PreparedSvg {
   readonly height: number;
 }
 
-function parseViewBox(svgEl: SVGSVGElement): {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-} {
+function parseViewBox(svgEl: SVGSVGElement): Rect {
   const raw = svgEl.getAttribute('viewBox');
   if (raw) {
     const parts = raw
       .trim()
       .split(/[\s,]+/)
       .map(Number);
-    if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+    if (
+      parts.length === 4 &&
+      parts.every(Number.isFinite) &&
+      parts[2] > 0 &&
+      parts[3] > 0
+    ) {
       return { x: parts[0], y: parts[1], width: parts[2], height: parts[3] };
     }
   }
@@ -75,10 +86,49 @@ function parseViewBox(svgEl: SVGSVGElement): {
   return { x: 0, y: 0, width, height };
 }
 
-export function prepareStandaloneSvg(
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function buildEmbeddedFontCss(): Promise<string> {
+  if (typeof globalThis.fetch !== 'function') return '';
+
+  const rules: string[] = [];
+
+  for (const font of BUNDLED_FONT_FACES) {
+    try {
+      const response = await fetch(font.url);
+      if (!response.ok) continue;
+      const base64 = arrayBufferToBase64(await response.arrayBuffer());
+      rules.push(
+        `@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:${font.weight};src:url("data:font/woff2;base64,${base64}") format("woff2");}`,
+      );
+    } catch {
+      // Fall back cleanly to system sans-serif if font asset cannot be fetched
+    }
+  }
+
+  return rules.join('\n');
+}
+
+function getEmbeddedFontCss(): Promise<string> {
+  if (!cachedEmbeddedFontCssPromise) {
+    cachedEmbeddedFontCssPromise = buildEmbeddedFontCss();
+  }
+  return cachedEmbeddedFontCssPromise;
+}
+
+export async function prepareStandaloneSvg(
   svgEl: SVGSVGElement,
   theme: DiagramTheme,
-): PreparedSvg {
+): Promise<PreparedSvg> {
+  const embeddedFonts = await getEmbeddedFontCss();
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
   const vb = parseViewBox(svgEl);
 
@@ -98,6 +148,18 @@ export function prepareStandaloneSvg(
   clone.style.removeProperty('max-width');
   clone.style.backgroundColor = theme.exportBackground;
 
+  const textColor = String(theme.mermaidVariables.textColor ?? '#111827');
+  const styleEl = globalThis.document.createElementNS(
+    'http://www.w3.org/2000/svg',
+    'style',
+  );
+  styleEl.textContent = [
+    embeddedFonts,
+    `svg, svg text, svg tspan, svg foreignObject { font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif; color: ${textColor}; }`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   const bgRect = globalThis.document.createElementNS(
     'http://www.w3.org/2000/svg',
     'rect',
@@ -109,6 +171,7 @@ export function prepareStandaloneSvg(
   bgRect.setAttribute('fill', theme.exportBackground);
 
   clone.insertBefore(bgRect, clone.firstChild);
+  clone.insertBefore(styleEl, clone.firstChild);
 
   const serializer = new XMLSerializer();
   const rawSvg = serializer.serializeToString(clone);
@@ -134,12 +197,12 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadDiagramSvg(
+export async function downloadDiagramSvg(
   svgEl: SVGSVGElement,
   diagramTitle: string,
   theme: DiagramTheme,
-): void {
-  const prepared = prepareStandaloneSvg(svgEl, theme);
+): Promise<void> {
+  const prepared = await prepareStandaloneSvg(svgEl, theme);
   const blob = new Blob([prepared.markup], {
     type: 'image/svg+xml;charset=utf-8',
   });
@@ -150,7 +213,7 @@ export async function renderSvgToPngBlob(
   svgEl: SVGSVGElement,
   theme: DiagramTheme,
 ): Promise<Blob> {
-  const prepared = prepareStandaloneSvg(svgEl, theme);
+  const prepared = await prepareStandaloneSvg(svgEl, theme);
   const desiredScale = Math.min(3, Math.max(2, window.devicePixelRatio || 2));
   const target = computeExportCanvasSize(
     { width: prepared.width, height: prepared.height },

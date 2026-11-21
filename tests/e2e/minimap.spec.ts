@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 const WIDE_SEQUENCE_MMD = `sequenceDiagram
   participant A as Edge Gateway
