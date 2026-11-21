@@ -1,16 +1,87 @@
 import { AlertTriangle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { DiagramRenderResult } from '../mermaid/renderDiagram';
+import { useViewportController } from '../viewport/useViewportController';
+import { CanvasHud } from './CanvasHud';
+
+export interface RenderedDiagramState {
+  readonly diagramId: string;
+  readonly result: DiagramRenderResult;
+}
 
 interface DiagramCanvasProps {
-  renderResult: DiagramRenderResult | null;
+  documentKey: number;
+  rendered: RenderedDiagramState | null;
   isRendering: boolean;
+  shortcutsDisabled: boolean;
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    target.isContentEditable
+  );
 }
 
 export function DiagramCanvas({
-  renderResult,
+  documentKey,
+  rendered,
   isRendering,
+  shortcutsDisabled,
 }: DiagramCanvasProps) {
-  if (isRendering && !renderResult) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  const svgMarkup = rendered?.result.ok ? rendered.result.svg : null;
+  const diagramKey = rendered?.result.ok ? rendered.diagramId : null;
+
+  const controller = useViewportController({
+    containerRef,
+    stageRef,
+    documentKey,
+    diagramKey,
+    svgSignature: svgMarkup,
+  });
+
+  useEffect(() => {
+    if (!svgMarkup) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (shortcutsDisabled) return;
+      if (isEditableElement(event.target)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        controller.zoomIn();
+      } else if (event.key === '-') {
+        event.preventDefault();
+        controller.zoomOut();
+      } else if (event.key === '0') {
+        event.preventDefault();
+        controller.fit();
+      } else if (event.key === '1') {
+        event.preventDefault();
+        controller.resetToOneToOne();
+      } else if (event.key === '?') {
+        event.preventDefault();
+        setShortcutsOpen((open) => !open);
+      } else if (event.key === 'Escape' && shortcutsOpen) {
+        event.preventDefault();
+        setShortcutsOpen(false);
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [svgMarkup, shortcutsDisabled, shortcutsOpen, controller]);
+
+  if (isRendering && !rendered) {
     return (
       <div className="flex h-full w-full items-center justify-center">
         <span
@@ -26,11 +97,11 @@ export function DiagramCanvas({
     );
   }
 
-  if (!renderResult) {
+  if (!rendered) {
     return null;
   }
 
-  if (!renderResult.ok) {
+  if (!rendered.result.ok) {
     return (
       <div className="flex h-full w-full items-center justify-center p-6 pt-20">
         <div
@@ -74,7 +145,7 @@ export function DiagramCanvas({
                   fontFamily: 'var(--font-mono)',
                 }}
               >
-                {renderResult.error}
+                {rendered.result.error}
               </pre>
             </div>
           </div>
@@ -84,15 +155,42 @@ export function DiagramCanvas({
   }
 
   return (
-    <div className="flex h-full w-full items-center justify-center overflow-auto p-12 pt-20">
+    <div className="relative h-full w-full">
       <div
-        data-testid="diagram-stage"
-        className="diagram-svg-host rounded-xl border p-6 shadow-xs"
+        ref={containerRef}
+        data-testid="viewport-canvas"
+        onPointerDown={controller.handlePointerDown}
+        onPointerMove={controller.handlePointerMove}
+        onPointerUp={controller.handlePointerUp}
+        onPointerCancel={controller.handlePointerUp}
+        className="relative h-full w-full touch-none overflow-hidden select-none"
         style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--border-subtle)',
+          cursor: controller.isDragging ? 'grabbing' : 'grab',
         }}
-        dangerouslySetInnerHTML={{ __html: renderResult.svg }}
+      >
+        <div
+          ref={stageRef}
+          data-testid="diagram-stage"
+          className="diagram-svg-host absolute top-0 left-0 rounded-xl border p-6 shadow-xs will-change-transform"
+          style={{
+            backgroundColor: 'var(--surface-card)',
+            borderColor: 'var(--border-subtle)',
+            transformOrigin: '0 0',
+            transform: `translate3d(${controller.viewport.x}px, ${controller.viewport.y}px, 0) scale(${controller.viewport.scale})`,
+            visibility: controller.isReady ? 'visible' : 'hidden',
+          }}
+          dangerouslySetInnerHTML={{ __html: rendered.result.svg }}
+        />
+      </div>
+
+      <CanvasHud
+        scale={controller.viewport.scale}
+        shortcutsOpen={shortcutsOpen}
+        onShortcutsOpenChange={setShortcutsOpen}
+        onZoomOut={controller.zoomOut}
+        onZoomIn={controller.zoomIn}
+        onFit={controller.fit}
+        onResetOneToOne={controller.resetToOneToOne}
       />
     </div>
   );

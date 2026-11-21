@@ -1,15 +1,15 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DiagramCanvas } from './components/DiagramCanvas';
+import {
+  DiagramCanvas,
+  type RenderedDiagramState,
+} from './components/DiagramCanvas';
 import { DropOverlay } from './components/DropOverlay';
 import { EmptyState } from './components/EmptyState';
 import { PasteDialog } from './components/PasteDialog';
 import { TopHud } from './components/TopHud';
 import { extractDocument, type Document } from './domain/document';
-import {
-  renderMermaidDiagram,
-  type DiagramRenderResult,
-} from './mermaid/renderDiagram';
+import { renderMermaidDiagram } from './mermaid/renderDiagram';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -26,14 +26,13 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
 
+  const [documentKey, setDocumentKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<Document | null>(null);
   const [activeDiagramIndex, setActiveDiagramIndex] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
-  const [renderResult, setRenderResult] = useState<DiagramRenderResult | null>(
-    null,
-  );
+  const [rendered, setRendered] = useState<RenderedDiagramState | null>(null);
   const [isRendering, setIsRendering] = useState(false);
 
   const diagrams = activeDocument?.diagrams ?? [];
@@ -55,13 +54,14 @@ export function App() {
     }
 
     setNotice(null);
+    setDocumentKey((key) => key + 1);
     setActiveDocument(extracted.document);
     setActiveDiagramIndex(0);
   }, []);
 
   useEffect(() => {
     if (!activeDiagram) {
-      setRenderResult(null);
+      setRendered(null);
       setIsRendering(false);
       return;
     }
@@ -71,7 +71,7 @@ export function App() {
 
     void renderMermaidDiagram(activeDiagram.definition).then((result) => {
       if (cancelled) return;
-      setRenderResult(result);
+      setRendered({ diagramId: activeDiagram.id, result });
       setIsRendering(false);
     });
 
@@ -223,7 +223,12 @@ export function App() {
       )}
 
       {activeDocument ? (
-        <DiagramCanvas renderResult={renderResult} isRendering={isRendering} />
+        <DiagramCanvas
+          documentKey={documentKey}
+          rendered={rendered}
+          isRendering={isRendering}
+          shortcutsDisabled={pasteDialogOpen}
+        />
       ) : (
         <EmptyState
           onOpenClick={openFilePicker}

@@ -4,13 +4,13 @@
 
 **Blocked by:** 01: Offline Docker tracer bullet — open and render a standalone `.mmd` Document
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Scrolling with the mouse wheel or trackpad pinch zooms smoothly anchored to the cursor position within sensible minimum and maximum scale limits.
-- [ ] Clicking and dragging anywhere on the canvas pans the Diagram smoothly at 60fps.
-- [ ] Newly loaded Diagrams automatically fit comfortably inside the canvas viewport with clean padding.
-- [ ] Per-Diagram viewport position and scale are retained in memory when switching between Diagrams within the same Document and cleared when a new Document replaces it.
-- [ ] A minimal floating bottom HUD displays Zoom Out, live zoom percentage, Zoom In, Fit-to-screen, 1:1 reset, and a Keyboard Shortcuts help trigger.
-- [ ] Keyboard shortcuts (`+` / `-` zoom, `0` Fit-to-screen, `1` reset to 1:1, `?` toggle shortcuts popover, `Escape` close popover) work reliably whenever focus is not in a text field.
-- [ ] Pure-function Vitest tests verify cursor-anchored zoom invariance, scale clamping, Fit-to-screen across wide and tall aspect ratios, 1:1 centering, and target-rect centering math.
-- [ ] Playwright E2E tests verify wheel zoom, drag pan, Fit/1:1 controls, zoom percentage updates, and keyboard shortcuts against rendered Mermaid Diagrams.
+- [x] Scrolling with the mouse wheel or trackpad pinch zooms smoothly anchored to the cursor position within sensible minimum and maximum scale limits.
+- [x] Clicking and dragging anywhere on the canvas pans the Diagram smoothly at 60fps.
+- [x] Newly loaded Diagrams automatically fit comfortably inside the canvas viewport with clean padding.
+- [x] Per-Diagram viewport position and scale are retained in memory when switching between Diagrams within the same Document and cleared when a new Document replaces it.
+- [x] A minimal floating bottom HUD displays Zoom Out, live zoom percentage, Zoom In, Fit-to-screen, 1:1 reset, and a Keyboard Shortcuts help trigger.
+- [x] Keyboard shortcuts (`+` / `-` zoom, `0` Fit-to-screen, `1` reset to 1:1, `?` toggle shortcuts popover, `Escape` close popover) work reliably whenever focus is not in a text field.
+- [x] Pure-function Vitest tests verify cursor-anchored zoom invariance, scale clamping, Fit-to-screen across wide and tall aspect ratios, 1:1 centering, and target-rect centering math.
+- [x] Playwright E2E tests verify wheel zoom, drag pan, Fit/1:1 controls, zoom percentage updates, and keyboard shortcuts against rendered Mermaid Diagrams.
