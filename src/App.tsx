@@ -38,6 +38,7 @@ export function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [rendered, setRendered] = useState<RenderedDiagramState | null>(null);
   const [isRendering, setIsRendering] = useState(false);
 
@@ -210,8 +211,10 @@ export function App() {
         documentTitle={activeDocument?.title ?? null}
         diagrams={diagrams}
         activeDiagramIndex={activeDiagramIndex}
+        canSearch={Boolean(rendered?.result.ok)}
         themeId={themeId}
         onSelectDiagram={setActiveDiagramIndex}
+        onSearchClick={() => setSearchOpen(true)}
         onThemeChange={handleThemeChange}
         onOpenClick={openFilePicker}
         onPasteClick={() => setPasteDialogOpen(true)}
@@ -245,6 +248,8 @@ export function App() {
           rendered={rendered}
           isRendering={isRendering}
           shortcutsDisabled={pasteDialogOpen}
+          searchOpen={searchOpen}
+          onSearchOpenChange={setSearchOpen}
         />
       ) : (
         <EmptyState

@@ -1,4 +1,4 @@
-import { ClipboardPaste, FileCode2, FolderOpen } from 'lucide-react';
+import { ClipboardPaste, FileCode2, FolderOpen, Search } from 'lucide-react';
 import type { Diagram } from '../domain/document';
 import type { ThemeId } from '../theme/themes';
 import { DiagramSwitcher } from './DiagramSwitcher';
@@ -8,8 +8,10 @@ interface TopHudProps {
   documentTitle: string | null;
   diagrams: readonly Diagram[];
   activeDiagramIndex: number;
+  canSearch: boolean;
   themeId: ThemeId;
   onSelectDiagram: (index: number) => void;
+  onSearchClick: () => void;
   onThemeChange: (themeId: ThemeId) => void;
   onOpenClick: () => void;
   onPasteClick: () => void;
@@ -19,8 +21,10 @@ export function TopHud({
   documentTitle,
   diagrams,
   activeDiagramIndex,
+  canSearch,
   themeId,
   onSelectDiagram,
+  onSearchClick,
   onThemeChange,
   onOpenClick,
   onPasteClick,
@@ -84,6 +88,19 @@ export function TopHud({
           borderColor: 'var(--border-subtle)',
         }}
       >
+        {canSearch && (
+          <button
+            type="button"
+            aria-label="Search Diagram"
+            title="Find in Diagram (Ctrl+F)"
+            onClick={onSearchClick}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+            style={{ color: 'var(--ink-secondary)' }}
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+
         <ThemeMenu themeId={themeId} onThemeChange={onThemeChange} />
 
         <span

@@ -21,6 +21,7 @@ const SHORTCUT_ITEMS: readonly { keys: string; label: string }[] = [
   { keys: '0', label: 'Fit Diagram to screen' },
   { keys: '1', label: 'Reset zoom to 1:1 (100%)' },
   { keys: 'M', label: 'Toggle minimap' },
+  { keys: 'Ctrl+F', label: 'Find in Diagram' },
   { keys: '[ / ]', label: 'Previous / next Diagram' },
   { keys: 'Alt+← / →', label: 'Previous / next Diagram' },
   { keys: 'Ctrl+V', label: 'Open pasted Document' },

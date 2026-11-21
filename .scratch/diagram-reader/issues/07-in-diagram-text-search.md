@@ -4,12 +4,12 @@
 
 **Blocked by:** 03: Interactive viewport — zoom-to-cursor, drag pan, Fit / 1:1 controls, and shortcuts HUD
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Pressing `Ctrl+F` (or clicking the Search button in the top HUD) opens and focuses the in-diagram search bar when a Diagram is rendered.
-- [ ] Typing a search query performs case-insensitive substring matching across rendered Diagram text labels, highlights all matches non-destructively, visually distinguishes the active match, and shows `current / total` match count (or `0 / 0` when nothing matches).
-- [ ] Pressing `Enter` / `Shift+Enter` (or clicking Next / Previous) cycles through matches and smoothly centers the active match in the viewport without jarring zoom changes.
-- [ ] While focus is inside the search input, pasting text (`Ctrl+V`) pastes into the search field rather than replacing the active Document, and canvas keyboard shortcuts (`+`, `-`, `0`, `1`, `?`) do not fire.
-- [ ] Pressing `Escape` or clicking Close dismisses the search bar, removes all search highlights cleanly, and returns focus to the canvas.
-- [ ] Switching Diagrams or opening a new Document resets/clears stale highlights cleanly.
-- [ ] Playwright E2E tests verify `Ctrl+F` open, match highlighting and counts, `Enter`/`Shift+Enter` navigation with viewport centering, safe `Ctrl+V` inside search input, and `Escape` cleanup.
+- [x] Pressing `Ctrl+F` (or clicking the Search button in the top HUD) opens and focuses the in-diagram search bar when a Diagram is rendered.
+- [x] Typing a search query performs case-insensitive substring matching across rendered Diagram text labels, highlights all matches non-destructively, visually distinguishes the active match, and shows `current / total` match count (or `0 / 0` when nothing matches).
+- [x] Pressing `Enter` / `Shift+Enter` (or clicking Next / Previous) cycles through matches and smoothly centers the active match in the viewport without jarring zoom changes.
+- [x] While focus is inside the search input, pasting text (`Ctrl+V`) pastes into the search field rather than replacing the active Document, and canvas keyboard shortcuts (`+`, `-`, `0`, `1`, `?`) do not fire.
+- [x] Pressing `Escape` or clicking Close dismisses the search bar, removes all search highlights cleanly, and returns focus to the canvas.
+- [x] Switching Diagrams or opening a new Document resets/clears stale highlights cleanly.
+- [x] Playwright E2E tests verify `Ctrl+F` open, match highlighting and counts, `Enter`/`Shift+Enter` navigation with viewport centering, safe `Ctrl+V` inside search input, and `Escape` cleanup.
