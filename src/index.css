@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="clean-light"] {
   --surface-canvas: #f7f8fa;
   --surface-hud: rgba(255, 255, 255, 0.9);
   --surface-card: #ffffff;
@@ -16,9 +17,74 @@
   --danger-surface: #fef2f2;
   --danger-border: #fecaca;
   --danger-ink: #991b1b;
+  --match-bg: rgba(250, 204, 21, 0.45);
+  --match-active-bg: rgba(249, 115, 22, 0.65);
   --dot-color: rgba(15, 23, 42, 0.11);
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root[data-theme="slate-dark"] {
+  --surface-canvas: #0f141c;
+  --surface-hud: rgba(22, 29, 40, 0.92);
+  --surface-card: #161d28;
+  --surface-subtle: #202a3a;
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #94a3b8;
+  --ink-muted: #64748b;
+  --border-subtle: #2b3648;
+  --border-strong: #475569;
+  --accent-primary: #38bdf8;
+  --accent-hover: #0ea5e9;
+  --accent-ink: #082f49;
+  --danger-surface: #2c1317;
+  --danger-border: #7f1d1d;
+  --danger-ink: #fca5a5;
+  --match-bg: rgba(250, 204, 21, 0.35);
+  --match-active-bg: rgba(251, 146, 60, 0.7);
+  --dot-color: rgba(148, 163, 184, 0.16);
+}
+
+:root[data-theme="warm-paper"] {
+  --surface-canvas: #f5f1e8;
+  --surface-hud: rgba(251, 248, 241, 0.92);
+  --surface-card: #fbf8f1;
+  --surface-subtle: #ece5d8;
+  --ink-primary: #26211b;
+  --ink-secondary: #5d5348;
+  --ink-muted: #7c7062;
+  --border-subtle: #dcd2c0;
+  --border-strong: #bfb29c;
+  --accent-primary: #1b6b58;
+  --accent-hover: #145445;
+  --accent-ink: #ffffff;
+  --danger-surface: #fdf2f0;
+  --danger-border: #f2c6be;
+  --danger-ink: #8f2d1f;
+  --match-bg: rgba(245, 158, 11, 0.35);
+  --match-active-bg: rgba(217, 119, 6, 0.65);
+  --dot-color: rgba(82, 68, 52, 0.14);
+}
+
+:root[data-theme="high-contrast"] {
+  --surface-canvas: #f0f0f0;
+  --surface-hud: #ffffff;
+  --surface-card: #ffffff;
+  --surface-subtle: #e5e5e5;
+  --ink-primary: #000000;
+  --ink-secondary: #1f2937;
+  --ink-muted: #374151;
+  --border-subtle: #111827;
+  --border-strong: #000000;
+  --accent-primary: #0044cc;
+  --accent-hover: #003399;
+  --accent-ink: #ffffff;
+  --danger-surface: #fff5f5;
+  --danger-border: #991b1b;
+  --danger-ink: #7f1d1d;
+  --match-bg: rgba(253, 224, 71, 0.75);
+  --match-active-bg: rgba(251, 146, 60, 0.9);
+  --dot-color: rgba(0, 0, 0, 0.16);
 }
 
 @layer base {

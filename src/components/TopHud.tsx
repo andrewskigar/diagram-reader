@@ -1,12 +1,16 @@
 import { ClipboardPaste, FileCode2, FolderOpen } from 'lucide-react';
 import type { Diagram } from '../domain/document';
+import type { ThemeId } from '../theme/themes';
 import { DiagramSwitcher } from './DiagramSwitcher';
+import { ThemeMenu } from './ThemeMenu';
 
 interface TopHudProps {
   documentTitle: string | null;
   diagrams: readonly Diagram[];
   activeDiagramIndex: number;
+  themeId: ThemeId;
   onSelectDiagram: (index: number) => void;
+  onThemeChange: (themeId: ThemeId) => void;
   onOpenClick: () => void;
   onPasteClick: () => void;
 }
@@ -15,7 +19,9 @@ export function TopHud({
   documentTitle,
   diagrams,
   activeDiagramIndex,
+  themeId,
   onSelectDiagram,
+  onThemeChange,
   onOpenClick,
   onPasteClick,
 }: TopHudProps) {
@@ -72,12 +78,20 @@ export function TopHud({
       />
 
       <div
-        className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-lg border p-1 shadow-sm backdrop-blur-md"
+        className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-lg border p-1 shadow-sm backdrop-blur-md"
         style={{
           backgroundColor: 'var(--surface-hud)',
           borderColor: 'var(--border-subtle)',
         }}
       >
+        <ThemeMenu themeId={themeId} onThemeChange={onThemeChange} />
+
+        <span
+          className="mx-0.5 h-4 w-px"
+          style={{ backgroundColor: 'var(--border-subtle)' }}
+          aria-hidden="true"
+        />
+
         <button
           type="button"
           onClick={onPasteClick}

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   DiagramCanvas,
   type RenderedDiagramState,
@@ -10,6 +10,11 @@ import { PasteDialog } from './components/PasteDialog';
 import { TopHud } from './components/TopHud';
 import { extractDocument, type Document } from './domain/document';
 import { renderMermaidDiagram } from './mermaid/renderDiagram';
+import {
+  persistTheme,
+  resolveInitialTheme,
+  type ThemeId,
+} from './theme/themes';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -26,6 +31,7 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
 
+  const [themeId, setThemeId] = useState<ThemeId>(() => resolveInitialTheme());
   const [documentKey, setDocumentKey] = useState(0);
   const [activeDocument, setActiveDocument] = useState<Document | null>(null);
   const [activeDiagramIndex, setActiveDiagramIndex] = useState(0);
@@ -37,6 +43,15 @@ export function App() {
 
   const diagrams = activeDocument?.diagrams ?? [];
   const activeDiagram = diagrams[activeDiagramIndex] ?? null;
+
+  useLayoutEffect(() => {
+    globalThis.document.documentElement.dataset.theme = themeId;
+  }, [themeId]);
+
+  const handleThemeChange = useCallback((nextTheme: ThemeId) => {
+    setThemeId(nextTheme);
+    persistTheme(nextTheme);
+  }, []);
 
   const loadRawDocument = useCallback((rawText: string, filename?: string) => {
     const extracted = extractDocument(rawText, filename);
@@ -69,7 +84,7 @@ export function App() {
     let cancelled = false;
     setIsRendering(true);
 
-    void renderMermaidDiagram(activeDiagram.definition).then((result) => {
+    void renderMermaidDiagram(activeDiagram.definition, themeId).then((result) => {
       if (cancelled) return;
       setRendered({ diagramId: activeDiagram.id, result });
       setIsRendering(false);
@@ -78,7 +93,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeDiagram]);
+  }, [activeDiagram, themeId]);
 
   // Global Ctrl+V paste outside inputs/textareas
   useEffect(() => {
@@ -195,7 +210,9 @@ export function App() {
         documentTitle={activeDocument?.title ?? null}
         diagrams={diagrams}
         activeDiagramIndex={activeDiagramIndex}
+        themeId={themeId}
         onSelectDiagram={setActiveDiagramIndex}
+        onThemeChange={handleThemeChange}
         onOpenClick={openFilePicker}
         onPasteClick={() => setPasteDialogOpen(true)}
       />

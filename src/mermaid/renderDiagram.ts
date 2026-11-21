@@ -1,4 +1,5 @@
 import mermaid from 'mermaid';
+import { getThemeById, type ThemeId } from '../theme/themes';
 
 export type DiagramRenderResult =
   | { readonly ok: true; readonly svg: string; readonly diagramType: string }
@@ -23,47 +24,19 @@ function cleanupMermaidTempNode(renderId: string): void {
 
 export async function renderMermaidDiagram(
   definition: string,
+  themeId: ThemeId = 'clean-light',
 ): Promise<DiagramRenderResult> {
   const renderId = `diagram-reader-svg-${++renderCounter}`;
+  const theme = getThemeById(themeId);
 
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
     suppressErrorRendering: true,
     theme: 'base',
+    darkMode: theme.darkMode,
     fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
-    themeVariables: {
-      fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
-      fontSize: '14px',
-      background: '#ffffff',
-      primaryColor: '#eef4ff',
-      primaryTextColor: '#111827',
-      primaryBorderColor: '#3b82f6',
-      secondaryColor: '#f8fafc',
-      secondaryTextColor: '#1e293b',
-      secondaryBorderColor: '#94a3b8',
-      tertiaryColor: '#f1f5f9',
-      tertiaryTextColor: '#0f172a',
-      tertiaryBorderColor: '#cbd5e1',
-      lineColor: '#334155',
-      textColor: '#111827',
-      actorBkg: '#ffffff',
-      actorBorder: '#2563eb',
-      actorTextColor: '#0f172a',
-      actorLineColor: '#94a3b8',
-      signalColor: '#1e293b',
-      signalTextColor: '#0f172a',
-      labelBoxBkgColor: '#eff6ff',
-      labelBoxBorderColor: '#93c5fd',
-      labelTextColor: '#1e3a8a',
-      loopTextColor: '#1e3a8a',
-      noteBkgColor: '#fefce8',
-      noteBorderColor: '#eab308',
-      noteTextColor: '#713f12',
-      activationBkgColor: '#dbeafe',
-      activationBorderColor: '#2563eb',
-      sequenceNumberColor: '#ffffff',
-    },
+    themeVariables: theme.mermaidVariables,
     sequence: {
       mirrorActors: true,
       actorMargin: 56,
