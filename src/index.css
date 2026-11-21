@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: #f7f8fa;
+  --surface-hud: rgba(255, 255, 255, 0.9);
+  --surface-card: #ffffff;
+  --surface-subtle: #eef1f5;
+  --ink-primary: #111827;
+  --ink-secondary: #526071;
+  --ink-muted: #6b7280;
+  --border-subtle: #dde2e8;
+  --border-strong: #c5cdd8;
+  --accent-primary: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-ink: #ffffff;
+  --danger-surface: #fef2f2;
+  --danger-border: #fecaca;
+  --danger-ink: #991b1b;
+  --dot-color: rgba(15, 23, 42, 0.11);
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+.drafting-canvas {
+  background-color: var(--surface-canvas);
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.diagram-svg-host svg {
+  display: block;
+  max-width: none;
+  height: auto;
+}

@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Running Docker Compose builds the multi-stage static image (`nginx:alpine`) and serves the application locally on `127.0.0.1:${PORT:-8080}:80` on Linux and Windows.
-- [ ] Opening the app displays a clean empty state with a prominent Open Document action (strictly read-only — no editor and no raw-source drawer).
-- [ ] Selecting a valid `.mmd` Document via the browser file picker renders the Mermaid Diagram (sequence diagrams and other Mermaid types) cleanly on the canvas.
-- [ ] Selecting a second `.mmd` Document replaces the currently active Document and displays its Document title in the top HUD.
-- [ ] Opening a `.mmd` Document with invalid Mermaid syntax displays Mermaid's parse error cleanly on the canvas rather than crashing or rendering a blank view.
-- [ ] Refreshing the browser tab returns to the clean empty state without retaining the previous Document.
-- [ ] Playwright E2E tests verify empty state, `.mmd` rendering, replacement, syntax error display, refresh reset, and strictly assert zero outbound network requests leave localhost.
-- [ ] Vitest harness is configured and green for pure-function unit tests.
+- [x] Running Docker Compose builds the multi-stage static image (`nginx:alpine`) and serves the application locally on `127.0.0.1:${PORT:-8080}:80` on Linux and Windows.
+- [x] Opening the app displays a clean empty state with a prominent Open Document action (strictly read-only — no editor and no raw-source drawer).
+- [x] Selecting a valid `.mmd` Document via the browser file picker renders the Mermaid Diagram (sequence diagrams and other Mermaid types) cleanly on the canvas.
+- [x] Selecting a second `.mmd` Document replaces the currently active Document and displays its Document title in the top HUD.
+- [x] Opening a `.mmd` Document with invalid Mermaid syntax displays Mermaid's parse error cleanly on the canvas rather than crashing or rendering a blank view.
+- [x] Refreshing the browser tab returns to the clean empty state without retaining the previous Document.
+- [x] Playwright E2E tests verify empty state, `.mmd` rendering, replacement, syntax error display, refresh reset, and strictly assert zero outbound network requests leave localhost.
+- [x] Vitest harness is configured and green for pure-function unit tests.
