@@ -2,6 +2,7 @@ import { ClipboardPaste, FileCode2, FolderOpen, Search } from 'lucide-react';
 import type { Diagram } from '../domain/document';
 import type { ThemeId } from '../theme/themes';
 import { DiagramSwitcher } from './DiagramSwitcher';
+import { ExportMenu } from './ExportMenu';
 import { ThemeMenu } from './ThemeMenu';
 
 interface TopHudProps {
@@ -9,10 +10,14 @@ interface TopHudProps {
   diagrams: readonly Diagram[];
   activeDiagramIndex: number;
   canSearch: boolean;
+  canExport: boolean;
   themeId: ThemeId;
   onSelectDiagram: (index: number) => void;
   onSearchClick: () => void;
   onThemeChange: (themeId: ThemeId) => void;
+  onDownloadSvg: () => void;
+  onDownloadPng: () => void;
+  onCopyPng: () => void;
   onOpenClick: () => void;
   onPasteClick: () => void;
 }
@@ -22,10 +27,14 @@ export function TopHud({
   diagrams,
   activeDiagramIndex,
   canSearch,
+  canExport,
   themeId,
   onSelectDiagram,
   onSearchClick,
   onThemeChange,
+  onDownloadSvg,
+  onDownloadPng,
+  onCopyPng,
   onOpenClick,
   onPasteClick,
 }: TopHudProps) {
@@ -102,6 +111,14 @@ export function TopHud({
         )}
 
         <ThemeMenu themeId={themeId} onThemeChange={onThemeChange} />
+
+        {canExport && (
+          <ExportMenu
+            onDownloadSvg={onDownloadSvg}
+            onDownloadPng={onDownloadPng}
+            onCopyPng={onCopyPng}
+          />
+        )}
 
         <span
           className="mx-0.5 h-4 w-px"

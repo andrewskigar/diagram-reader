@@ -27,6 +27,7 @@ interface DiagramCanvasProps {
   shortcutsDisabled: boolean;
   searchOpen: boolean;
   onSearchOpenChange: (open: boolean) => void;
+  svgHostRef: React.RefObject<HTMLDivElement | null>;
 }
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -47,6 +48,7 @@ export function DiagramCanvas({
   shortcutsDisabled,
   searchOpen,
   onSearchOpenChange,
+  svgHostRef,
 }: DiagramCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -285,6 +287,7 @@ export function DiagramCanvas({
           }}
         >
           <div
+            ref={svgHostRef}
             className="diagram-svg-host"
             dangerouslySetInnerHTML={{ __html: rendered.result.svg }}
           />

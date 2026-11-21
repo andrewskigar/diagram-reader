@@ -4,11 +4,11 @@
 
 **Blocked by:** 04: Four curated offline themes with system default and preference persistence
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] An Export menu in the top HUD offers Download SVG, Download PNG, and Copy PNG to clipboard whenever a valid Diagram is rendered (disabled or hidden on empty/error states).
-- [ ] Download SVG saves a standalone `.svg` file named from the active Diagram title with embedded/resolved theme styles and clean dimensions so it renders accurately outside the app.
-- [ ] Download PNG saves a crisp high-DPI (at least 2× pixel density, safely clamped for very large Diagrams) `.png` file over the active theme's solid background color, named from the active Diagram title.
-- [ ] Copy PNG writes the high-DPI PNG image to the clipboard via the browser Clipboard API on `localhost` and displays brief confirmation feedback (or a clear error notice if clipboard permission fails).
-- [ ] Exported SVGs and PNGs never include transient UI overlays or active in-diagram search highlights.
-- [ ] Playwright E2E tests verify SVG download (valid SVG markup), PNG download (valid non-empty PNG dimensions), and Copy PNG confirmation feedback across themes.
+- [x] An Export menu in the top HUD offers Download SVG, Download PNG, and Copy PNG to clipboard whenever a valid Diagram is rendered (disabled or hidden on empty/error states).
+- [x] Download SVG saves a standalone `.svg` file named from the active Diagram title with embedded/resolved theme styles and clean dimensions so it renders accurately outside the app.
+- [x] Download PNG saves a crisp high-DPI (at least 2× pixel density, safely clamped for very large Diagrams) `.png` file over the active theme's solid background color, named from the active Diagram title.
+- [x] Copy PNG writes the high-DPI PNG image to the clipboard via the browser Clipboard API on `localhost` and displays brief confirmation feedback (or a clear error notice if clipboard permission fails).
+- [x] Exported SVGs and PNGs never include transient UI overlays or active in-diagram search highlights.
+- [x] Playwright E2E tests verify SVG download (valid SVG markup), PNG download (valid non-empty PNG dimensions), and Copy PNG confirmation feedback across themes.
