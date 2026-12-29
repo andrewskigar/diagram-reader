@@ -1,0 +1,18 @@
+# Keep dist/ included for Cloud Run Starter Tier (--no-build) direct uploads.
+# Do not include .gitignore here because .gitignore excludes dist/.
+
+.git/
+.gitignore
+.dockerignore
+.scratch/
+.vite/
+node_modules/
+playwright-report/
+test-results/
+*.local
+Dockerfile
+docker-compose.yml
+nginx.conf
+docs/
+AGENTS.md
+CONTEXT.md
