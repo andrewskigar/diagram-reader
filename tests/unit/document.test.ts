@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { extractDocument } from '../../src/domain/document';
+import {
+  extractDocument,
+  type Document,
+  type DocumentExtractionResult,
+} from '../../src/domain/document';
+
+function expectDocument(result: DocumentExtractionResult): Document {
+  expect(result.ok).toBe(true);
+  if (!result.ok) {
+    throw new Error(`Expected successful Document extraction, got reason: ${result.reason}`);
+  }
+  return result.document;
+}
 
 describe('extractDocument', () => {
   describe('standalone .mmd Documents', () => {
@@ -8,18 +20,16 @@ describe('extractDocument', () => {
   Alice->>Bob: Hello Bob
   Bob-->>Alice: Hi Alice`;
 
-      const result = extractDocument(raw, 'auth-flow.mmd');
+      const doc = expectDocument(extractDocument(raw, 'auth-flow.mmd'));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.title).toBe('auth-flow.mmd');
-      expect(result.document.diagrams).toHaveLength(1);
-      expect(result.document.diagrams[0]).toEqual({
-        id: 'diagram-1',
-        title: 'auth-flow',
-        definition: raw,
-      });
+      expect(doc.title).toBe('auth-flow.mmd');
+      expect(doc.diagrams).toEqual([
+        {
+          id: 'diagram-1',
+          title: 'auth-flow',
+          definition: raw,
+        },
+      ]);
     });
 
     it('strips accidental outer Mermaid fences in a standalone .mmd Document', () => {
@@ -30,12 +40,9 @@ describe('extractDocument', () => {
         '```',
       ].join('\n');
 
-      const result = extractDocument(raw, 'wrapped.mmd');
+      const doc = expectDocument(extractDocument(raw, 'wrapped.mmd'));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.diagrams).toEqual([
+      expect(doc.diagrams).toEqual([
         {
           id: 'diagram-1',
           title: 'wrapped',
@@ -44,13 +51,29 @@ describe('extractDocument', () => {
       ]);
     });
 
-    it('returns an empty result when a standalone .mmd Document has only whitespace', () => {
-      const result = extractDocument('   \n\t  ', 'empty.mmd');
-
-      expect(result).toEqual({
+    it('returns an empty result when a standalone .mmd Document has only whitespace or an empty fence', () => {
+      expect(extractDocument('   \n\t  ', 'empty.mmd')).toEqual({
         ok: false,
         reason: 'empty',
       });
+
+      expect(extractDocument('```mermaid\n   \n```', 'blank-fence.mmd')).toEqual({
+        ok: false,
+        reason: 'empty',
+      });
+    });
+
+    it('preserves dotfile names when stripping extensions and normalizes CRLF line endings', () => {
+      const raw = 'flowchart LR\r\n  A --> B\r  B --> C';
+      const doc = expectDocument(extractDocument(raw, '.mmd'));
+
+      expect(doc.diagrams).toEqual([
+        {
+          id: 'diagram-1',
+          title: '.mmd',
+          definition: 'flowchart LR\n  A --> B\n  B --> C',
+        },
+      ]);
     });
   });
 
@@ -83,13 +106,10 @@ erDiagram
 ~~~
 `;
 
-      const result = extractDocument(md, 'architecture.md');
+      const doc = expectDocument(extractDocument(md, 'architecture.md'));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.title).toBe('architecture.md');
-      expect(result.document.diagrams).toEqual([
+      expect(doc.title).toBe('architecture.md');
+      expect(doc.diagrams).toEqual([
         {
           id: 'diagram-1',
           title: 'Login Sequence',
@@ -122,12 +142,9 @@ sequenceDiagram
 \`\`\`
 `;
 
-      const result = extractDocument(md, 'notes.md');
+      const doc = expectDocument(extractDocument(md, 'notes.md'));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.diagrams.map((d) => d.title)).toEqual([
+      expect(doc.diagrams.map((d) => d.title)).toEqual([
         'Diagram 1',
         'Shared Section',
         'Shared Section (2)',
@@ -148,12 +165,9 @@ flowchart TD
 \`\`\`\`
 `;
 
-      const result = extractDocument(md, 'python-doc.md');
+      const doc = expectDocument(extractDocument(md, 'python-doc.md'));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.diagrams).toEqual([
+      expect(doc.diagrams).toEqual([
         {
           id: 'diagram-1',
           title: 'Real Heading',
@@ -162,17 +176,33 @@ flowchart TD
       ]);
     });
 
-    it('returns no-diagrams when a Markdown Document has zero Mermaid definitions', () => {
+    it('returns no-diagrams when a Markdown Document has zero or only whitespace-filled Mermaid fences', () => {
       const md = `# Just Docs
 
 \`\`\`json
 { "hello": "world" }
 \`\`\`
+
+\`\`\`mermaid
+   
+\`\`\`
 `;
 
-      const result = extractDocument(md, 'readme.md');
+      expect(extractDocument(md, 'README.MD')).toEqual({
+        ok: false,
+        reason: 'no-diagrams',
+      });
+    });
 
-      expect(result).toEqual({
+    it('ignores CommonMark-invalid backtick fences whose info string contains a backtick', () => {
+      const md = [
+        '```mermaid`not-a-fence',
+        'flowchart TD',
+        '  A --> B',
+        '```',
+      ].join('\n');
+
+      expect(extractDocument(md, 'invalid-info.md')).toEqual({
         ok: false,
         reason: 'no-diagrams',
       });
@@ -185,12 +215,9 @@ flowchart TD
 sequenceDiagram
   Client->>Server: Ping`;
 
-      const result = extractDocument(md, 'draft.md');
+      const doc = expectDocument(extractDocument(md, 'draft.md'));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.diagrams).toEqual([
+      expect(doc.diagrams).toEqual([
         {
           id: 'diagram-1',
           title: 'Draft Flow',
@@ -205,13 +232,10 @@ sequenceDiagram
       const raw = `sequenceDiagram
   Alice->>Bob: Hi`;
 
-      const result = extractDocument(raw);
+      const doc = expectDocument(extractDocument(raw));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.title).toBe('Pasted Document');
-      expect(result.document.diagrams).toEqual([
+      expect(doc.title).toBe('Pasted Document');
+      expect(doc.diagrams).toEqual([
         {
           id: 'diagram-1',
           title: 'Pasted Diagram',
@@ -236,13 +260,10 @@ flowchart LR
 \`\`\`
 `;
 
-      const result = extractDocument(pasted);
+      const doc = expectDocument(extractDocument(pasted));
 
-      expect(result.ok).toBe(true);
-      if (!result.ok) return;
-
-      expect(result.document.title).toBe('Pasted Document');
-      expect(result.document.diagrams).toEqual([
+      expect(doc.title).toBe('Pasted Document');
+      expect(doc.diagrams).toEqual([
         {
           id: 'diagram-1',
           title: 'Checkout',
@@ -255,5 +276,33 @@ flowchart LR
         },
       ]);
     });
+  });
+
+  describe('extraction invariants', () => {
+    it.each([
+      ['', undefined],
+      ['\r\n\t', 'blank.md'],
+      ['# Only heading', 'headings.md'],
+      ['```mermaid\nA-->B\n```\n```mermaid\nC-->D\n```', 'two.md'],
+      ['flowchart TD\r\n  X --> Y', 'crlf.mmd'],
+      ['~~~\nnot mermaid\n~~~', undefined],
+    ])(
+      'never throws and returns unique ids with non-empty definitions for input %#',
+      (raw, filename) => {
+        const result = extractDocument(raw, filename);
+        if (!result.ok) {
+          expect(['empty', 'no-diagrams']).toContain(result.reason);
+          return;
+        }
+
+        const ids = new Set(result.document.diagrams.map((d) => d.id));
+        expect(ids.size).toBe(result.document.diagrams.length);
+        for (const diagram of result.document.diagrams) {
+          expect(diagram.definition.length).toBeGreaterThan(0);
+          expect(diagram.definition).toBe(diagram.definition.trim());
+          expect(diagram.definition).not.toContain('\r');
+        }
+      },
+    );
   });
 });

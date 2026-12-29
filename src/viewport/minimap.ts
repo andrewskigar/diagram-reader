@@ -8,19 +8,30 @@ export interface MinimapLayout {
   readonly previewHeight: number;
 }
 
+export interface MinimapNavigationInput {
+  readonly point: Point;
+  readonly viewport: ViewportTransform;
+  readonly containerSize: Size;
+  readonly layout: MinimapLayout;
+}
+
+/**
+ * Computes the uniform scale and centered offsets that fit `diagramSize` inside
+ * `minimapSize` with `paddingPx` of inner margin.
+ */
 export function computeMinimapLayout(
   diagramSize: Size,
   minimapSize: Size,
-  padding = 8,
+  paddingPx = 8,
 ): MinimapLayout {
-  const availableWidth = Math.max(1, minimapSize.width - padding * 2);
-  const availableHeight = Math.max(1, minimapSize.height - padding * 2);
+  const availableWidth = Math.max(1, minimapSize.width - paddingPx * 2);
+  const availableHeight = Math.max(1, minimapSize.height - paddingPx * 2);
 
   if (diagramSize.width <= 0 || diagramSize.height <= 0) {
     return {
       previewScale: 1,
-      offsetX: padding,
-      offsetY: padding,
+      offsetX: paddingPx,
+      offsetY: paddingPx,
       previewWidth: availableWidth,
       previewHeight: availableHeight,
     };
@@ -42,6 +53,9 @@ export function computeMinimapLayout(
   };
 }
 
+/**
+ * Projects the currently visible canvas region into minimap pixel coordinates.
+ */
 export function computeMinimapViewportRect(
   viewport: ViewportTransform,
   containerSize: Size,
@@ -61,36 +75,23 @@ export function computeMinimapViewportRect(
   };
 }
 
-export function viewportFromMinimapPoint(
-  minimapPoint: Point,
-  currentViewport: ViewportTransform,
-  containerSize: Size,
-  layout: MinimapLayout,
-): ViewportTransform {
+/**
+ * Converts a clicked or dragged point inside the minimap into a main-canvas
+ * `ViewportTransform` centered on the corresponding Diagram coordinate.
+ */
+export function viewportFromMinimapPoint({
+  point,
+  viewport,
+  containerSize,
+  layout,
+}: MinimapNavigationInput): ViewportTransform {
   const safePreviewScale = Math.max(0.0001, layout.previewScale);
-  const diagramX = (minimapPoint.x - layout.offsetX) / safePreviewScale;
-  const diagramY = (minimapPoint.y - layout.offsetY) / safePreviewScale;
+  const diagramX = (point.x - layout.offsetX) / safePreviewScale;
+  const diagramY = (point.y - layout.offsetY) / safePreviewScale;
 
   return {
-    x: containerSize.width / 2 - diagramX * currentViewport.scale,
-    y: containerSize.height / 2 - diagramY * currentViewport.scale,
-    scale: currentViewport.scale,
+    x: containerSize.width / 2 - diagramX * viewport.scale,
+    y: containerSize.height / 2 - diagramY * viewport.scale,
+    scale: viewport.scale,
   };
-}
-
-export function namespaceSvgIds(svg: string, prefix = 'mm-'): string {
-  const rootIdMatch = /<svg\b[^>]*\bid="([^"]+)"/.exec(svg);
-  const rootId = rootIdMatch?.[1];
-
-  let out = svg
-    .replace(/\bid="([^"]+)"/g, `id="${prefix}$1"`)
-    .replace(/url\(#([^)]+)\)/g, `url(#${prefix}$1)`)
-    .replace(/\b(xlink:)?href="#([^"]+)"/g, `$1href="#${prefix}$2"`);
-
-  if (rootId) {
-    const escaped = rootId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp(`#${escaped}\\b`, 'g'), `#${prefix}${rootId}`);
-  }
-
-  return out;
 }

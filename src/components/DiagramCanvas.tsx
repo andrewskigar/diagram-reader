@@ -1,25 +1,36 @@
 import { AlertTriangle } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { isEditableElement } from '../dom/domHelpers';
-import {
-  findDiagramMatches,
-  type DiagramSearchMatch,
-} from '../mermaid/diagramSearch';
-import type { DiagramRenderResult } from '../mermaid/renderDiagram';
+import { useEffect, useRef, useState } from 'react';
+import { isEditableElement } from '../dom/keyboardTarget';
+import { useDiagramSearch } from '../hooks/useDiagramSearch';
+import type { ThemeId } from '../theme/themes';
 import { useViewportController } from '../viewport/useViewportController';
 import { CanvasHud } from './CanvasHud';
 import { Minimap } from './Minimap';
 import { SearchBar } from './SearchBar';
 
-export interface RenderedDiagramState {
+export interface ReadyDiagram {
+  readonly documentKey: number;
   readonly diagramId: string;
-  readonly result: DiagramRenderResult;
+  readonly themeId: ThemeId;
+  readonly svg: string;
+  readonly diagramType: string;
 }
+
+export type DiagramRenderState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'rendering'; readonly previous: ReadyDiagram | null }
+  | ({ readonly kind: 'ready' } & ReadyDiagram)
+  | {
+      readonly kind: 'error';
+      readonly documentKey: number;
+      readonly diagramId: string;
+      readonly themeId: ThemeId;
+      readonly error: string;
+    };
 
 interface DiagramCanvasProps {
   documentKey: number;
-  rendered: RenderedDiagramState | null;
-  isRendering: boolean;
+  renderState: DiagramRenderState;
   shortcutsDisabled: boolean;
   searchOpen: boolean;
   searchFocusNonce: number;
@@ -30,8 +41,7 @@ interface DiagramCanvasProps {
 
 export function DiagramCanvas({
   documentKey,
-  rendered,
-  isRendering,
+  renderState,
   shortcutsDisabled,
   searchOpen,
   searchFocusNonce,
@@ -43,14 +53,15 @@ export function DiagramCanvas({
   const stageRef = useRef<HTMLDivElement>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [minimapVisible, setMinimapVisible] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchMatches, setSearchMatches] = useState<
-    readonly DiagramSearchMatch[]
-  >([]);
-  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
 
-  const svgMarkup = rendered?.result.ok ? rendered.result.svg : null;
-  const diagramKey = rendered?.result.ok ? rendered.diagramId : null;
+  const visibleDiagram =
+    renderState.kind === 'ready'
+      ? renderState
+      : renderState.kind === 'rendering'
+        ? renderState.previous
+        : null;
+  const svgMarkup = visibleDiagram?.svg ?? null;
+  const diagramKey = visibleDiagram?.diagramId ?? null;
 
   const controller = useViewportController({
     containerRef,
@@ -59,52 +70,18 @@ export function DiagramCanvas({
     diagramKey,
     svgMarkup,
   });
+  const { zoomIn, zoomOut, fit, resetToOneToOne, centerOnRect } = controller;
 
-  const resetSearchState = useCallback(() => {
-    onCloseSearch();
-    setSearchQuery('');
-    setSearchMatches([]);
-    setActiveMatchIndex(0);
-  }, [onCloseSearch]);
-
-  // Reset search state cleanly whenever switching Documents or Diagrams
-  useEffect(() => {
-    resetSearchState();
-  }, [documentKey, diagramKey, resetSearchState]);
-
-  // Compute non-destructive search highlight rectangles in unscaled stage coordinates
-  useLayoutEffect(() => {
-    if (!searchOpen || !svgMarkup || !stageRef.current || !searchQuery.trim()) {
-      setSearchMatches([]);
-      setActiveMatchIndex(0);
-      return;
-    }
-
-    const found = findDiagramMatches(stageRef.current, searchQuery);
-    setSearchMatches(found);
-    setActiveMatchIndex(0);
-
-    if (found.length > 0) {
-      controller.centerOnRect(found[0].rect);
-    }
-  }, [searchOpen, searchQuery, svgMarkup, controller.centerOnRect]);
-
-  const handleCloseSearch = useCallback(() => {
-    resetSearchState();
-    containerRef.current?.focus();
-  }, [resetSearchState]);
-
-  const stepMatch = useCallback(
-    (delta: 1 | -1) => {
-      if (searchMatches.length === 0) return;
-      setActiveMatchIndex((prev) => {
-        const next = (prev + delta + searchMatches.length) % searchMatches.length;
-        controller.centerOnRect(searchMatches[next].rect);
-        return next;
-      });
-    },
-    [searchMatches, controller],
-  );
+  const search = useDiagramSearch({
+    stageRef,
+    containerRef,
+    scopeKey: `${documentKey}:${diagramKey ?? ''}`,
+    svgMarkup,
+    open: searchOpen,
+    onClose: onCloseSearch,
+    onCenterRect: centerOnRect,
+  });
+  const { close: closeSearch } = search;
 
   // Canvas keyboard shortcuts (+, -, 0, 1, M, ?, Ctrl+F, Escape)
   useEffect(() => {
@@ -124,16 +101,16 @@ export function DiagramCanvas({
 
       if (event.key === '+' || event.key === '=') {
         event.preventDefault();
-        controller.zoomIn();
+        zoomIn();
       } else if (event.key === '-') {
         event.preventDefault();
-        controller.zoomOut();
+        zoomOut();
       } else if (event.key === '0') {
         event.preventDefault();
-        controller.fit();
+        fit();
       } else if (event.key === '1') {
         event.preventDefault();
-        controller.resetToOneToOne();
+        resetToOneToOne();
       } else if (event.key === 'm' || event.key === 'M') {
         event.preventDefault();
         setMinimapVisible((visible) => !visible);
@@ -143,7 +120,7 @@ export function DiagramCanvas({
       } else if (event.key === 'Escape') {
         if (searchOpen) {
           event.preventDefault();
-          handleCloseSearch();
+          closeSearch();
         } else if (shortcutsOpen) {
           event.preventDefault();
           setShortcutsOpen(false);
@@ -159,11 +136,14 @@ export function DiagramCanvas({
     shortcutsOpen,
     searchOpen,
     onOpenSearch,
-    handleCloseSearch,
-    controller,
+    closeSearch,
+    zoomIn,
+    zoomOut,
+    fit,
+    resetToOneToOne,
   ]);
 
-  if (isRendering && !rendered) {
+  if (renderState.kind === 'rendering' && !renderState.previous) {
     return (
       <div className="flex h-full w-full items-center justify-center">
         <span
@@ -179,11 +159,11 @@ export function DiagramCanvas({
     );
   }
 
-  if (!rendered) {
+  if (renderState.kind === 'idle') {
     return null;
   }
 
-  if (!rendered.result.ok) {
+  if (renderState.kind === 'error') {
     return (
       <div className="flex h-full w-full items-center justify-center p-6 pt-20">
         <div
@@ -227,13 +207,17 @@ export function DiagramCanvas({
                   fontFamily: 'var(--font-mono)',
                 }}
               >
-                {rendered.result.error}
+                {renderState.error}
               </pre>
             </div>
           </div>
         </div>
       </div>
     );
+  }
+
+  if (!svgMarkup) {
+    return null;
   }
 
   return (
@@ -266,16 +250,17 @@ export function DiagramCanvas({
           <div
             ref={svgHostRef}
             className="diagram-svg-host"
-            dangerouslySetInnerHTML={{ __html: rendered.result.svg }}
+            // Safe: Mermaid renders with securityLevel: 'strict' (DOMPurify-sanitized SVG)
+            dangerouslySetInnerHTML={{ __html: svgMarkup }}
           />
 
-          {searchOpen && searchMatches.length > 0 && (
+          {searchOpen && search.matches.length > 0 && (
             <div
               className="pointer-events-none absolute inset-0"
               aria-hidden="true"
             >
-              {searchMatches.map((match, index) => {
-                const isActive = index === activeMatchIndex;
+              {search.matches.map((match, index) => {
+                const isActive = index === search.activeIndex;
                 return (
                   <div
                     key={match.id}
@@ -305,13 +290,13 @@ export function DiagramCanvas({
       <SearchBar
         open={searchOpen}
         focusNonce={searchFocusNonce}
-        query={searchQuery}
-        activeIndex={activeMatchIndex}
-        totalMatches={searchMatches.length}
-        onQueryChange={setSearchQuery}
-        onNext={() => stepMatch(1)}
-        onPrevious={() => stepMatch(-1)}
-        onClose={handleCloseSearch}
+        query={search.query}
+        activeIndex={search.activeIndex}
+        totalMatches={search.matches.length}
+        onQueryChange={search.setQuery}
+        onNext={search.nextMatch}
+        onPrevious={search.previousMatch}
+        onClose={search.close}
       />
 
       <CanvasHud
@@ -328,7 +313,7 @@ export function DiagramCanvas({
 
       {minimapVisible && controller.isReady && (
         <Minimap
-          svg={rendered.result.svg}
+          svg={svgMarkup}
           diagramSize={controller.diagramSize}
           containerSize={controller.containerSize}
           viewport={controller.viewport}

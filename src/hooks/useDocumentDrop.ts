@@ -4,8 +4,10 @@ function hasFilePayload(event: React.DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
+/** Tracks full-window file drag-and-drop state and reads dropped Documents as UTF-8 text. */
 export function useDocumentDrop(
   onDropDocument: (rawText: string, filename: string) => void,
+  onDropError?: (message: string) => void,
 ) {
   const dragDepthRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -33,7 +35,7 @@ export function useDocumentDrop(
   }, []);
 
   const onDrop = useCallback(
-    async (event: React.DragEvent) => {
+    (event: React.DragEvent) => {
       event.preventDefault();
       dragDepthRef.current = 0;
       setIsDragging(false);
@@ -41,10 +43,16 @@ export function useDocumentDrop(
       const dropped = event.dataTransfer?.files?.[0];
       if (!dropped) return;
 
-      const text = await dropped.text();
-      onDropDocument(text, dropped.name);
+      void dropped
+        .text()
+        .then((text) => {
+          onDropDocument(text, dropped.name);
+        })
+        .catch(() => {
+          onDropError?.(`Could not read ${dropped.name}.`);
+        });
     },
-    [onDropDocument],
+    [onDropDocument, onDropError],
   );
 
   return {

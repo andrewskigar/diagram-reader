@@ -26,7 +26,7 @@ const SHORTCUT_ITEMS: readonly { keys: string; label: string }[] = [
   { keys: 'Alt+← / →', label: 'Previous / next Diagram' },
   { keys: 'Ctrl+V', label: 'Open pasted Document' },
   { keys: '?', label: 'Toggle shortcuts help' },
-  { keys: 'Esc', label: 'Close open popover or dialog' },
+  { keys: 'Esc', label: 'Close search, popover, or dialog' },
 ];
 
 export function CanvasHud({

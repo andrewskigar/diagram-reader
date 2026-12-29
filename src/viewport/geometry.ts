@@ -33,6 +33,18 @@ export interface ZoomBounds {
   readonly maxScale: number;
 }
 
+export interface ZoomAtPointInput {
+  readonly viewport: ViewportTransform;
+  readonly cursor: Point;
+  readonly factor: number;
+  readonly bounds?: ZoomBounds;
+}
+
+export interface FitToViewportOptions {
+  readonly padding?: ViewportPadding;
+  readonly bounds?: ZoomBounds;
+}
+
 export const DEFAULT_ZOOM_BOUNDS: ZoomBounds = {
   minScale: 0.1,
   maxScale: 8,
@@ -51,12 +63,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function zoomAtPoint(
-  viewport: ViewportTransform,
-  cursor: Point,
-  factor: number,
-  bounds: ZoomBounds = DEFAULT_ZOOM_BOUNDS,
-): ViewportTransform {
+/**
+ * Scales `viewport` by `factor` (clamped within `bounds`) while keeping the Diagram
+ * point underneath `cursor` stationary in container coordinates.
+ */
+export function zoomAtPoint({
+  viewport,
+  cursor,
+  factor,
+  bounds = DEFAULT_ZOOM_BOUNDS,
+}: ZoomAtPointInput): ViewportTransform {
   const nextScale = clamp(
     viewport.scale * factor,
     bounds.minScale,
@@ -71,6 +87,7 @@ export function zoomAtPoint(
   };
 }
 
+/** Translates `viewport` by `(dx, dy)` screen pixels without changing scale. */
 export function panBy(
   viewport: ViewportTransform,
   dx: number,
@@ -83,12 +100,17 @@ export function panBy(
   };
 }
 
+/**
+ * Computes a centered `ViewportTransform` that fits `diagramSize` inside `containerSize`
+ * minus `padding`, capping auto-magnification at `AUTO_FIT_MAX_SCALE` (125%).
+ */
 export function fitToViewport(
   diagramSize: Size,
   containerSize: Size,
-  padding: ViewportPadding = DEFAULT_VIEWPORT_PADDING,
-  bounds: ZoomBounds = DEFAULT_ZOOM_BOUNDS,
+  options: FitToViewportOptions = {},
 ): ViewportTransform {
+  const padding = options.padding ?? DEFAULT_VIEWPORT_PADDING;
+  const bounds = options.bounds ?? DEFAULT_ZOOM_BOUNDS;
   const availableWidth = Math.max(1, containerSize.width - padding.left - padding.right);
   const availableHeight = Math.max(1, containerSize.height - padding.top - padding.bottom);
 
@@ -113,6 +135,10 @@ export function fitToViewport(
   };
 }
 
+/**
+ * Resets zoom to 100% (`scale: 1`), centering horizontally and top-aligning vertically
+ * when the Diagram is taller than the padded viewport area.
+ */
 export function resetOneToOne(
   diagramSize: Size,
   containerSize: Size,
@@ -130,6 +156,7 @@ export function resetOneToOne(
   return { x, y, scale: 1 };
 }
 
+/** Centers `targetRect` (in unscaled Diagram coordinates) inside `containerSize` at `currentScale`. */
 export function centerOnDiagramRect(
   targetRect: Rect,
   containerSize: Size,
@@ -145,6 +172,7 @@ export function centerOnDiagramRect(
   };
 }
 
+/** Formats a numeric scale factor as a rounded percentage label (e.g. `1.25` -> `"125%"`). */
 export function formatZoomPercent(scale: number): string {
   return `${Math.round(scale * 100)}%`;
 }

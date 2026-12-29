@@ -1,4 +1,9 @@
-import { expect, test } from './fixtures';
+import {
+  expect,
+  openDocumentFile,
+  requireBoundingBox,
+  test,
+} from './fixtures';
 
 const TALL_SEQUENCE_MMD = `sequenceDiagram
   autonumber
@@ -36,17 +41,12 @@ flowchart LR
 \`\`\`
 `;
 
-test.describe('Ticket 03: Interactive viewport zoom, pan, Fit / 1:1, and shortcuts', () => {
+test.describe('Interactive viewport zoom, pan, Fit / 1:1, and shortcuts', () => {
   test('zooms via wheel and HUD controls, pans by dragging, and resets with Fit and 1:1', async ({
     page,
   }) => {
     await page.goto('/');
-
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'orders.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(TALL_SEQUENCE_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'orders.mmd', TALL_SEQUENCE_MMD);
 
     const stage = page.locator('[data-testid="diagram-stage"]');
     await expect(stage.locator('svg')).toBeVisible();
@@ -71,19 +71,17 @@ test.describe('Ticket 03: Interactive viewport zoom, pan, Fit / 1:1, and shortcu
 
     // Wheel zoom toward cursor changes scale
     const canvas = page.getByTestId('viewport-canvas');
-    const canvasBox = await canvas.boundingBox();
-    expect(canvasBox).not.toBeNull();
-    if (!canvasBox) return;
+    const canvasBox = await requireBoundingBox(canvas);
 
-    await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+    await page.mouse.move(
+      canvasBox.x + canvasBox.width / 2,
+      canvasBox.y + canvasBox.height / 2,
+    );
     await page.mouse.wheel(0, -180);
     await expect(zoomReadout).not.toHaveText('125%');
 
     // Drag pan moves the diagram stage position cleanly
-    const beforeDrag = await stage.boundingBox();
-    expect(beforeDrag).not.toBeNull();
-    if (!beforeDrag) return;
-
+    const beforeDrag = await requireBoundingBox(stage);
     const startX = canvasBox.x + canvasBox.width / 2;
     const startY = canvasBox.y + canvasBox.height / 2;
     await page.mouse.move(startX, startY);
@@ -91,61 +89,68 @@ test.describe('Ticket 03: Interactive viewport zoom, pan, Fit / 1:1, and shortcu
     await page.mouse.move(startX + 120, startY + 75, { steps: 6 });
     await page.mouse.up();
 
-    const afterDrag = await stage.boundingBox();
-    expect(afterDrag).not.toBeNull();
-    if (!afterDrag) return;
-
-    expect(afterDrag.x - beforeDrag.x).toBeGreaterThan(100);
-    expect(afterDrag.y - beforeDrag.y).toBeGreaterThan(55);
+    await expect
+      .poll(async () => {
+        const box = await requireBoundingBox(stage);
+        return box.x - beforeDrag.x > 100 && box.y - beforeDrag.y > 55;
+      })
+      .toBe(true);
 
     // Keyboard '0' fits Diagram cleanly back inside the canvas
     await page.keyboard.press('0');
-    const fittedBox = await stage.boundingBox();
-    expect(fittedBox).not.toBeNull();
-    if (!fittedBox) return;
-
-    expect(fittedBox.x).toBeGreaterThanOrEqual(canvasBox.x);
-    expect(fittedBox.x + fittedBox.width).toBeLessThanOrEqual(canvasBox.x + canvasBox.width + 2);
+    await expect
+      .poll(async () => {
+        const box = await requireBoundingBox(stage);
+        return (
+          box.x >= canvasBox.x &&
+          box.x + box.width <= canvasBox.x + canvasBox.width + 2
+        );
+      })
+      .toBe(true);
 
     // Keyboard '1' resets to 100%
     await page.keyboard.press('1');
     await expect(zoomReadout).toHaveText('100%');
   });
 
-  test('retains per-Diagram viewport state within a Document and opens Keyboard Shortcuts with ?', async ({
+  test('retains per-Diagram viewport state when switching Diagrams within a Document', async ({
     page,
   }) => {
     await page.goto('/');
+    await openDocumentFile(page, 'two.md', TWO_DIAGRAM_MD);
 
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'two.md',
-      mimeType: 'text/markdown',
-      buffer: Buffer.from(TWO_DIAGRAM_MD, 'utf-8'),
-    });
-
-    await expect(page.locator('[data-testid="diagram-stage"] svg')).toBeVisible();
+    const stageSvg = page.locator('[data-testid="diagram-stage"] svg');
+    await expect(stageSvg).toBeVisible();
     const zoomReadout = page.getByTestId('zoom-readout');
 
-    // Set Diagram 1 to 100% then zoom in once -> 125%
+    // Set Diagram 1 to 125%
     await page.keyboard.press('1');
     await page.keyboard.press('+');
     await expect(zoomReadout).toHaveText('125%');
 
-    // Switch to Diagram 2 -> auto-fits (not 125% or set to 1:1 then zoom out)
+    // Switch to Diagram 2 and set it to 80%
     await page.keyboard.press(']');
-    await expect(page.locator('[data-testid="diagram-stage"] svg')).toContainText('Five');
+    await expect(stageSvg).toContainText('Five');
     await page.keyboard.press('1');
     await page.keyboard.press('-');
     await expect(zoomReadout).toHaveText('80%');
 
-    // Switch back to Diagram 1 -> restores 125%!
+    // Switch back to Diagram 1 -> restores 125%
     await page.keyboard.press('[');
-    await expect(page.locator('[data-testid="diagram-stage"] svg')).toContainText('First message');
+    await expect(stageSvg).toContainText('First message');
     await expect(zoomReadout).toHaveText('125%');
+  });
 
-    // Toggle shortcuts popover via '?' and dismiss with Escape
+  test('opens Keyboard Shortcuts popover with ? and dismisses it with Escape', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await openDocumentFile(page, 'two.md', TWO_DIAGRAM_MD);
+    await expect(page.locator('[data-testid="diagram-stage"] svg')).toBeVisible();
+
     await page.keyboard.press('?');
     await expect(page.getByRole('dialog', { name: /keyboard shortcuts/i })).toBeVisible();
+
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: /keyboard shortcuts/i })).toHaveCount(0);
   });

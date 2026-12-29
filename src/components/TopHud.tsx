@@ -1,40 +1,18 @@
-import { ClipboardPaste, FileCode2, FolderOpen, Search } from 'lucide-react';
-import type { Diagram } from '../domain/document';
-import type { ThemeId } from '../theme/themes';
-import { DiagramSwitcher } from './DiagramSwitcher';
-import { ExportMenu } from './ExportMenu';
-import { ThemeMenu } from './ThemeMenu';
+import { ClipboardPaste, FileCode2, FolderOpen } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 interface TopHudProps {
-  documentTitle: string | null;
-  diagrams: readonly Diagram[];
-  activeDiagramIndex: number;
-  canSearch: boolean;
-  canExport: boolean;
-  themeId: ThemeId;
-  onSelectDiagram: (index: number) => void;
-  onSearchClick: () => void;
-  onThemeChange: (themeId: ThemeId) => void;
-  onDownloadSvg: () => void;
-  onDownloadPng: () => void;
-  onCopyPng: () => void;
-  onOpenClick: () => void;
-  onPasteClick: () => void;
+  readonly documentTitle: string | null;
+  readonly center?: ReactNode;
+  readonly actions?: ReactNode;
+  readonly onOpenClick: () => void;
+  readonly onPasteClick: () => void;
 }
 
 export function TopHud({
   documentTitle,
-  diagrams,
-  activeDiagramIndex,
-  canSearch,
-  canExport,
-  themeId,
-  onSelectDiagram,
-  onSearchClick,
-  onThemeChange,
-  onDownloadSvg,
-  onDownloadPng,
-  onCopyPng,
+  center,
+  actions,
   onOpenClick,
   onPasteClick,
 }: TopHudProps) {
@@ -84,11 +62,7 @@ export function TopHud({
         )}
       </div>
 
-      <DiagramSwitcher
-        diagrams={diagrams}
-        activeIndex={activeDiagramIndex}
-        onSelect={onSelectDiagram}
-      />
+      {center}
 
       <div
         className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-lg border p-1 shadow-sm backdrop-blur-md"
@@ -97,28 +71,7 @@ export function TopHud({
           borderColor: 'var(--border-subtle)',
         }}
       >
-        {canSearch && (
-          <button
-            type="button"
-            aria-label="Search Diagram"
-            title="Find in Diagram (Ctrl+F)"
-            onClick={onSearchClick}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
-            style={{ color: 'var(--ink-secondary)' }}
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        )}
-
-        <ThemeMenu themeId={themeId} onThemeChange={onThemeChange} />
-
-        {canExport && (
-          <ExportMenu
-            onDownloadSvg={onDownloadSvg}
-            onDownloadPng={onDownloadPng}
-            onCopyPng={onCopyPng}
-          />
-        )}
+        {actions}
 
         <span
           className="mx-0.5 h-4 w-px"

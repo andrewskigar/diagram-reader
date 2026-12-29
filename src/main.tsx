@@ -9,7 +9,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 
-createRoot(globalThis.document.getElementById('root')!).render(
+const rootElement = globalThis.document.getElementById('root');
+if (!rootElement) {
+  throw new Error('Missing #root mount element.');
+}
+
+createRoot(rootElement).render(
   <StrictMode>
     <App />
   </StrictMode>,

@@ -1,4 +1,9 @@
-import { expect, test } from './fixtures';
+import {
+  expect,
+  openDocumentFile,
+  requireBoundingBox,
+  test,
+} from './fixtures';
 
 const WIDE_SEQUENCE_MMD = `sequenceDiagram
   participant A as Edge Gateway
@@ -20,70 +25,87 @@ const WIDE_SEQUENCE_MMD = `sequenceDiagram
   C-->>A: 201 Created
 `;
 
-test.describe('Ticket 05: Interactive minimap synced to the canvas viewport', () => {
-  test('toggles minimap visibility, syncs viewport rectangle on zoom, and navigates on click and drag', async ({
+test.describe('Interactive minimap synced to the canvas viewport', () => {
+  test('syncs viewport rectangle on zoom and navigates the canvas on click and drag', async ({
     page,
   }) => {
     await page.goto('/');
-
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'wide-sequence.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(WIDE_SEQUENCE_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'wide-sequence.mmd', WIDE_SEQUENCE_MMD);
 
     const stage = page.locator('[data-testid="diagram-stage"]');
     await expect(stage.locator('svg')).toBeVisible();
 
     const minimap = page.getByTestId('minimap');
     const indicator = page.getByTestId('minimap-viewport');
+    const zoomReadout = page.getByTestId('zoom-readout');
     await expect(minimap).toBeVisible();
     await expect(indicator).toBeVisible();
 
-    // Zoom in significantly so viewport rectangle shrinks noticeably
+    // Zoom in to 156% and wait for readout before capturing baseline geometry
     await page.keyboard.press('1');
     await page.keyboard.press('+');
     await page.keyboard.press('+');
+    await expect(zoomReadout).toHaveText('156%');
 
-    const zoomedIndicatorBefore = await indicator.boundingBox();
-    const stageBefore = await stage.boundingBox();
-    expect(zoomedIndicatorBefore).not.toBeNull();
-    expect(stageBefore).not.toBeNull();
-    if (!zoomedIndicatorBefore || !stageBefore) return;
+    const zoomedIndicatorBefore = await requireBoundingBox(indicator);
+    const stageBefore = await requireBoundingBox(stage);
+    const mapBox = await requireBoundingBox(minimap);
 
-    // Click near the right edge of the minimap -> main canvas pans left to bring right side into view
-    const mapBox = await minimap.boundingBox();
-    expect(mapBox).not.toBeNull();
-    if (!mapBox) return;
+    // Click near the right edge of the minimap -> main canvas pans left
+    await page.mouse.click(
+      mapBox.x + mapBox.width - 20,
+      mapBox.y + mapBox.height / 2,
+    );
 
-    await page.mouse.click(mapBox.x + mapBox.width - 20, mapBox.y + mapBox.height / 2);
+    await expect
+      .poll(async () => {
+        const nextStage = await requireBoundingBox(stage);
+        const nextIndicator = await requireBoundingBox(indicator);
+        return (
+          Math.abs(nextStage.x - stageBefore.x) > 40 &&
+          nextIndicator.x > zoomedIndicatorBefore.x
+        );
+      })
+      .toBe(true);
 
-    const stageAfterClick = await stage.boundingBox();
-    const indicatorAfterClick = await indicator.boundingBox();
-    expect(stageAfterClick).not.toBeNull();
-    expect(indicatorAfterClick).not.toBeNull();
-    if (!stageAfterClick || !indicatorAfterClick) return;
-
-    expect(Math.abs(stageAfterClick.x - stageBefore.x)).toBeGreaterThan(40);
-    expect(indicatorAfterClick.x).toBeGreaterThan(zoomedIndicatorBefore.x);
+    const stageAfterClick = await requireBoundingBox(stage);
 
     // Drag inside the minimap back toward the left edge -> main canvas pans right
-    await page.mouse.move(mapBox.x + mapBox.width - 25, mapBox.y + mapBox.height / 2);
+    await page.mouse.move(
+      mapBox.x + mapBox.width - 25,
+      mapBox.y + mapBox.height / 2,
+    );
     await page.mouse.down();
-    await page.mouse.move(mapBox.x + 25, mapBox.y + mapBox.height / 2, { steps: 6 });
+    await page.mouse.move(mapBox.x + 25, mapBox.y + mapBox.height / 2, {
+      steps: 6,
+    });
     await page.mouse.up();
 
-    const stageAfterDrag = await stage.boundingBox();
-    expect(stageAfterDrag).not.toBeNull();
-    if (!stageAfterDrag) return;
-    expect(stageAfterDrag.x).toBeGreaterThan(stageAfterClick.x + 40);
+    await expect
+      .poll(async () => (await requireBoundingBox(stage)).x)
+      .toBeGreaterThan(stageAfterClick.x + 40);
+  });
 
-    // Toggle minimap off and back on via HUD button
+  test('toggles minimap visibility via HUD button and M keyboard shortcut', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await openDocumentFile(page, 'wide-sequence.mmd', WIDE_SEQUENCE_MMD);
+
+    const minimap = page.getByTestId('minimap');
+    await expect(minimap).toBeVisible();
+
     const toggleBtn = page.getByRole('button', { name: /toggle minimap/i });
     await toggleBtn.click();
     await expect(minimap).toHaveCount(0);
 
     await toggleBtn.click();
+    await expect(minimap).toBeVisible();
+
+    await page.keyboard.press('m');
+    await expect(minimap).toHaveCount(0);
+
+    await page.keyboard.press('M');
     await expect(minimap).toBeVisible();
   });
 });

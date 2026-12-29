@@ -66,17 +66,13 @@ export function useViewportController({
   const [isReady, setIsReady] = useState(false);
 
   const savedByDiagramRef = useRef<Map<string, ViewportTransform>>(new Map());
+  const lastDocumentKeyRef = useRef<number>(documentKey);
   const activeKeyRef = useRef<string | null>(null);
   const dragOriginRef = useRef<{ pointerId: number; x: number; y: number } | null>(
     null,
   );
   const containerSizeRef = useRef<Size>({ width: 0, height: 0 });
   const diagramSizeRef = useRef<Size>({ width: 0, height: 0 });
-
-  // Clear per-Diagram viewport cache whenever a new Document loads
-  useEffect(() => {
-    savedByDiagramRef.current.clear();
-  }, [documentKey]);
 
   const commitViewport = useCallback(
     (updater: ViewportTransform | ((prev: ViewportTransform) => ViewportTransform)) => {
@@ -110,6 +106,11 @@ export function useViewportController({
 
   // Measure rendered SVG stage and initialize/restore transform before paint
   useLayoutEffect(() => {
+    if (lastDocumentKeyRef.current !== documentKey) {
+      savedByDiagramRef.current.clear();
+      lastDocumentKeyRef.current = documentKey;
+    }
+
     if (!diagramKey || !svgMarkup) {
       activeKeyRef.current = null;
       setIsReady(false);
@@ -134,12 +135,10 @@ export function useViewportController({
     if (saved) {
       setViewportState(saved);
     } else {
-      const fitted = fitToViewport(
-        dSize,
-        cSize,
-        DEFAULT_VIEWPORT_PADDING,
-        DEFAULT_ZOOM_BOUNDS,
-      );
+      const fitted = fitToViewport(dSize, cSize, {
+        padding: DEFAULT_VIEWPORT_PADDING,
+        bounds: DEFAULT_ZOOM_BOUNDS,
+      });
       savedByDiagramRef.current.set(cacheKey, fitted);
       setViewportState(fitted);
     }
@@ -151,9 +150,10 @@ export function useViewportController({
     const container = containerRef.current;
     if (!container || !svgMarkup) return;
 
+    const target = container;
     function handleWheel(event: WheelEvent) {
       event.preventDefault();
-      const rect = container!.getBoundingClientRect();
+      const rect = target.getBoundingClientRect();
       const cursor: Point = {
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
@@ -162,18 +162,32 @@ export function useViewportController({
       const intensity = event.ctrlKey ? 0.01 : 0.0018;
       const factor = Math.exp(-deltaY * intensity);
 
-      commitViewport((prev) => zoomAtPoint(prev, cursor, factor, DEFAULT_ZOOM_BOUNDS));
+      commitViewport((prev) =>
+        zoomAtPoint({
+          viewport: prev,
+          cursor,
+          factor,
+          bounds: DEFAULT_ZOOM_BOUNDS,
+        }),
+      );
     }
 
-    container.addEventListener('wheel', handleWheel, { passive: false });
-    return () => container.removeEventListener('wheel', handleWheel);
+    target.addEventListener('wheel', handleWheel, { passive: false });
+    return () => target.removeEventListener('wheel', handleWheel);
   }, [containerRef, svgMarkup, commitViewport]);
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {
       const cSize = containerSizeRef.current;
       const center: Point = { x: cSize.width / 2, y: cSize.height / 2 };
-      commitViewport((prev) => zoomAtPoint(prev, center, factor, DEFAULT_ZOOM_BOUNDS));
+      commitViewport((prev) =>
+        zoomAtPoint({
+          viewport: prev,
+          cursor: center,
+          factor,
+          bounds: DEFAULT_ZOOM_BOUNDS,
+        }),
+      );
     },
     [commitViewport],
   );
@@ -189,12 +203,10 @@ export function useViewportController({
   );
 
   const fit = useCallback(() => {
-    const fitted = fitToViewport(
-      diagramSizeRef.current,
-      containerSizeRef.current,
-      DEFAULT_VIEWPORT_PADDING,
-      DEFAULT_ZOOM_BOUNDS,
-    );
+    const fitted = fitToViewport(diagramSizeRef.current, containerSizeRef.current, {
+      padding: DEFAULT_VIEWPORT_PADDING,
+      bounds: DEFAULT_ZOOM_BOUNDS,
+    });
     commitViewport(fitted);
   }, [commitViewport]);
 

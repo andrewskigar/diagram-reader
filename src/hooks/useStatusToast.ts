@@ -5,6 +5,7 @@ export interface StatusToast {
   readonly message: string;
 }
 
+/** Manages a transient or persistent status/error banner with automatic timer cleanup. */
 export function useStatusToast() {
   const timerRef = useRef<number | null>(null);
   const [toast, setToast] = useState<StatusToast | null>(null);

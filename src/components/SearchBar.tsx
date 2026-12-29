@@ -73,7 +73,7 @@ export function SearchBar({
           }
         }}
         placeholder="Find in Diagram…"
-        aria-label="Search diagram"
+        aria-label="Search Diagram"
         className="w-44 bg-transparent text-xs outline-none placeholder:text-[var(--ink-muted)]"
         style={{ color: 'var(--ink-primary)' }}
       />

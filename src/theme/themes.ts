@@ -1,3 +1,5 @@
+export const DIAGRAM_FONT_FAMILY = '"IBM Plex Sans", system-ui, sans-serif';
+
 export type ThemeId =
   | 'clean-light'
   | 'slate-dark'
@@ -8,10 +10,11 @@ export interface DiagramTheme {
   readonly id: ThemeId;
   readonly label: string;
   readonly darkMode: boolean;
+  readonly textColor: string;
   readonly exportBackground: string;
   readonly swatchBg: string;
   readonly swatchAccent: string;
-  readonly mermaidVariables: Record<string, string | boolean>;
+  readonly mermaidVariables: Readonly<Record<string, string | boolean>>;
 }
 
 const STORAGE_KEY = 'diagram-reader:theme';
@@ -21,12 +24,13 @@ export const THEMES: readonly DiagramTheme[] = [
     id: 'clean-light',
     label: 'Clean Light',
     darkMode: false,
+    textColor: '#111827',
     exportBackground: '#ffffff',
     swatchBg: '#f7f8fa',
     swatchAccent: '#1d4ed8',
     mermaidVariables: {
       darkMode: false,
-      fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+      fontFamily: DIAGRAM_FONT_FAMILY,
       fontSize: '14px',
       background: '#ffffff',
       primaryColor: '#eef4ff',
@@ -62,12 +66,13 @@ export const THEMES: readonly DiagramTheme[] = [
     id: 'slate-dark',
     label: 'Slate Dark',
     darkMode: true,
+    textColor: '#f1f5f9',
     exportBackground: '#161d28',
     swatchBg: '#161d28',
     swatchAccent: '#38bdf8',
     mermaidVariables: {
       darkMode: true,
-      fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+      fontFamily: DIAGRAM_FONT_FAMILY,
       fontSize: '14px',
       background: '#161d28',
       primaryColor: '#1e293b',
@@ -103,12 +108,13 @@ export const THEMES: readonly DiagramTheme[] = [
     id: 'warm-paper',
     label: 'Warm Paper',
     darkMode: false,
+    textColor: '#26211b',
     exportBackground: '#fbf8f1',
     swatchBg: '#f5f1e8',
     swatchAccent: '#1b6b58',
     mermaidVariables: {
       darkMode: false,
-      fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+      fontFamily: DIAGRAM_FONT_FAMILY,
       fontSize: '14px',
       background: '#fbf8f1',
       primaryColor: '#e9f3ef',
@@ -144,12 +150,13 @@ export const THEMES: readonly DiagramTheme[] = [
     id: 'high-contrast',
     label: 'High Contrast',
     darkMode: false,
+    textColor: '#000000',
     exportBackground: '#ffffff',
     swatchBg: '#ffffff',
     swatchAccent: '#000000',
     mermaidVariables: {
       darkMode: false,
-      fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+      fontFamily: DIAGRAM_FONT_FAMILY,
       fontSize: '14px',
       background: '#ffffff',
       primaryColor: '#e6efff',
@@ -187,17 +194,34 @@ const THEME_BY_ID = new Map<ThemeId, DiagramTheme>(
   THEMES.map((theme) => [theme.id, theme]),
 );
 
+export interface ThemeStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export type MediaQueryMatcher = (query: string) => { readonly matches: boolean };
+
+export interface ThemeResolutionEnv {
+  readonly storage?: ThemeStorage | null;
+  readonly matchMedia?: MediaQueryMatcher;
+}
+
+/** Type guard validating whether a raw string matches a curated `ThemeId`. */
 export function isThemeId(value: string | null): value is ThemeId {
   return value !== null && THEME_BY_ID.has(value as ThemeId);
 }
 
+/** Returns the curated theme configuration for `id`, falling back to `clean-light`. */
 export function getThemeById(id: ThemeId): DiagramTheme {
   return THEME_BY_ID.get(id) ?? THEMES[0];
 }
 
-export function resolveInitialTheme(): ThemeId {
+/** Resolves the initial theme from localStorage, or OS `prefers-color-scheme` when unset. */
+export function resolveInitialTheme(env: ThemeResolutionEnv = {}): ThemeId {
+  const storage =
+    env.storage !== undefined ? env.storage : globalThis.localStorage;
   try {
-    const stored = globalThis.localStorage?.getItem(STORAGE_KEY) ?? null;
+    const stored = storage?.getItem(STORAGE_KEY) ?? null;
     if (isThemeId(stored)) {
       return stored;
     }
@@ -205,19 +229,26 @@ export function resolveInitialTheme(): ThemeId {
     // Ignore restricted storage environments
   }
 
-  if (
-    typeof globalThis.matchMedia === 'function' &&
-    globalThis.matchMedia('(prefers-color-scheme: dark)').matches
-  ) {
+  const matchMedia =
+    env.matchMedia ??
+    (typeof globalThis.matchMedia === 'function'
+      ? globalThis.matchMedia.bind(globalThis)
+      : undefined);
+
+  if (matchMedia?.('(prefers-color-scheme: dark)').matches) {
     return 'slate-dark';
   }
 
   return 'clean-light';
 }
 
-export function persistTheme(id: ThemeId): void {
+/** Persists the selected theme ID to localStorage, ignoring storage-restricted contexts. */
+export function persistTheme(
+  id: ThemeId,
+  storage: ThemeStorage | null | undefined = globalThis.localStorage,
+): void {
   try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, id);
+    storage?.setItem(STORAGE_KEY, id);
   } catch {
     // Ignore restricted storage environments
   }

@@ -1,5 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from './fixtures';
+import { getThemeById } from '../../src/theme/themes';
+import {
+  expect,
+  openDocumentFile,
+  requireBoundingBox,
+  requireDownloadPath,
+  test,
+} from './fixtures';
 
 const EXPORT_MULTI_MD = `# Payment Capture Flow
 
@@ -23,37 +30,27 @@ flowchart LR
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-test.describe('Ticket 08: Standalone SVG download, high-DPI PNG download, and Copy PNG', () => {
-  test('downloads themed SVG with embedded fonts, high-DPI PNG for sequence & flowchart, and copies PNG to clipboard', async ({
+test.describe('Standalone SVG download, high-DPI PNG download, and Copy PNG', () => {
+  test('hides Export in empty state and downloads themed SVG with embedded fonts and no search highlights', async ({
     page,
-    context,
   }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.goto('/');
-
-    // Export button is hidden in empty state
     await expect(page.getByRole('button', { name: /export/i })).toHaveCount(0);
 
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'payments.md',
-      mimeType: 'text/markdown',
-      buffer: Buffer.from(EXPORT_MULTI_MD, 'utf-8'),
-    });
-
+    await openDocumentFile(page, 'payments.md', EXPORT_MULTI_MD);
     const stageSvg = page.locator('[data-testid="diagram-stage"] svg');
     await expect(stageSvg).toContainText('Payments API');
 
-    // Switch to Slate Dark theme to verify theme background is preserved in exports
+    // Switch to Slate Dark theme to verify active theme background is baked into SVG
     await page.getByRole('button', { name: /theme/i }).click();
     await page.getByRole('menuitemradio', { name: 'Slate Dark' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'slate-dark');
 
-    // Activate in-diagram search so highlights are visible on screen — exports must NOT include them
+    // Activate search highlights on screen — exported SVG must exclude them
     await page.keyboard.press('Control+f');
     await page.getByRole('searchbox', { name: /search diagram/i }).fill('Authorize');
     await expect(page.getByTestId('search-highlight').first()).toBeVisible();
 
-    // 1. Download SVG
     await page.getByRole('button', { name: /export/i }).click();
     const [svgDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -61,21 +58,30 @@ test.describe('Ticket 08: Standalone SVG download, high-DPI PNG download, and Co
     ]);
 
     expect(svgDownload.suggestedFilename()).toBe('payment-capture-flow.svg');
-    const svgPath = await svgDownload.path();
-    expect(svgPath).not.toBeNull();
-    if (!svgPath) return;
+    const svgContent = await readFile(await requireDownloadPath(svgDownload), 'utf-8');
 
-    const svgContent = await readFile(svgPath, 'utf-8');
     expect(svgContent).toContain('<svg');
     expect(svgContent).toContain('xmlns="http://www.w3.org/2000/svg"');
     expect(svgContent).toContain('@font-face');
     expect(svgContent).toContain('IBM Plex Sans');
     expect(svgContent).toContain('data:font/woff2;base64,');
     expect(svgContent).toContain('Payments API');
-    expect(svgContent).toContain('#161d28'); // Slate Dark background
+    expect(svgContent).toContain(getThemeById('slate-dark').exportBackground);
     expect(svgContent).not.toContain('search-highlight');
+  });
 
-    // 2. Download high-DPI PNG (sequence diagram)
+  test('downloads a high-DPI PNG for a sequence Diagram', async ({ page }) => {
+    await page.goto('/');
+    await openDocumentFile(page, 'payments.md', EXPORT_MULTI_MD);
+
+    const stageSvg = page.locator('[data-testid="diagram-stage"] svg');
+    await expect(stageSvg).toContainText('Payments API');
+
+    // Reset to 1:1 so SVG bounding box matches unscaled pixel dimensions
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('zoom-readout')).toHaveText('100%');
+    const svgBox = await requireBoundingBox(stageSvg);
+
     await page.getByRole('button', { name: /export/i }).click();
     const [pngDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -83,16 +89,55 @@ test.describe('Ticket 08: Standalone SVG download, high-DPI PNG download, and Co
     ]);
 
     expect(pngDownload.suggestedFilename()).toBe('payment-capture-flow.png');
-    const pngPath = await pngDownload.path();
-    expect(pngPath).not.toBeNull();
-    if (!pngPath) return;
+    const pngBytes = await readFile(await requireDownloadPath(pngDownload));
 
-    const pngBytes = await readFile(pngPath);
     expect(pngBytes.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
-    expect(pngBytes.readUInt32BE(16)).toBeGreaterThan(400);
-    expect(pngBytes.readUInt32BE(20)).toBeGreaterThan(200);
+    const pngWidth = pngBytes.readUInt32BE(16);
+    const pngHeight = pngBytes.readUInt32BE(20);
+    expect(pngWidth).toBeGreaterThanOrEqual(Math.floor(svgBox.width * 1.8));
+    expect(pngHeight).toBeGreaterThanOrEqual(Math.floor(svgBox.height * 1.8));
+  });
 
-    // 3. Copy PNG to clipboard and verify clipboard contains a real image/png item
+  test('downloads a high-DPI PNG for a flowchart with foreignObject HTML labels', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await openDocumentFile(page, 'payments.md', EXPORT_MULTI_MD);
+
+    const stageSvg = page.locator('[data-testid="diagram-stage"] svg');
+    await expect(stageSvg).toContainText('Payments API');
+
+    await page.getByRole('button', { name: 'Settlement Pipeline' }).click();
+    await expect(stageSvg).toContainText('Capture Batch');
+
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('zoom-readout')).toHaveText('100%');
+    const svgBox = await requireBoundingBox(stageSvg);
+
+    await page.getByRole('button', { name: /export/i }).click();
+    const [flowPngDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('menuitem', { name: /download png/i }).click(),
+    ]);
+
+    expect(flowPngDownload.suggestedFilename()).toBe('settlement-pipeline.png');
+    const flowPngBytes = await readFile(await requireDownloadPath(flowPngDownload));
+
+    expect(flowPngBytes.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+    expect(flowPngBytes.readUInt32BE(16)).toBeGreaterThanOrEqual(
+      Math.floor(svgBox.width * 1.8),
+    );
+  });
+
+  test('copies a PNG image to the clipboard and shows a confirmation toast', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    await openDocumentFile(page, 'payments.md', EXPORT_MULTI_MD);
+    await expect(page.locator('[data-testid="diagram-stage"] svg')).toContainText('Payments API');
+
     await page.getByRole('button', { name: /export/i }).click();
     await page.getByRole('menuitem', { name: /copy png/i }).click();
     await expect(page.getByRole('status')).toContainText(/copied png to clipboard/i);
@@ -108,22 +153,5 @@ test.describe('Ticket 08: Standalone SVG download, high-DPI PNG download, and Co
       return 0;
     });
     expect(clipboardPngSize).toBeGreaterThan(1000);
-
-    // 4. Switch to Flowchart (<foreignObject> HTML labels) and verify high-DPI PNG export succeeds cleanly
-    await page.getByRole('button', { name: 'Settlement Pipeline' }).click();
-    await expect(stageSvg).toContainText('Capture Batch');
-
-    await page.getByRole('button', { name: /export/i }).click();
-    const [flowPngDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('menuitem', { name: /download png/i }).click(),
-    ]);
-    expect(flowPngDownload.suggestedFilename()).toBe('settlement-pipeline.png');
-    const flowPngPath = await flowPngDownload.path();
-    expect(flowPngPath).not.toBeNull();
-    if (!flowPngPath) return;
-    const flowPngBytes = await readFile(flowPngPath);
-    expect(flowPngBytes.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
-    expect(flowPngBytes.readUInt32BE(16)).toBeGreaterThan(400);
   });
 });

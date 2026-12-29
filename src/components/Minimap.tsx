@@ -1,14 +1,14 @@
 import { useMemo, useRef } from 'react';
+import { namespaceSvgIds } from '../mermaid/svgNamespace';
 import type { Size, ViewportTransform } from '../viewport/geometry';
 import {
   computeMinimapLayout,
   computeMinimapViewportRect,
-  namespaceSvgIds,
   viewportFromMinimapPoint,
 } from '../viewport/minimap';
 
 const MINIMAP_SIZE: Size = { width: 216, height: 136 };
-const MINIMAP_PADDING = 8;
+const MINIMAP_PADDING_PX = 8;
 
 interface MinimapProps {
   svg: string;
@@ -31,7 +31,7 @@ export function Minimap({
   const safeSvg = useMemo(() => namespaceSvgIds(svg, 'mm-'), [svg]);
 
   const layout = useMemo(
-    () => computeMinimapLayout(diagramSize, MINIMAP_SIZE, MINIMAP_PADDING),
+    () => computeMinimapLayout(diagramSize, MINIMAP_SIZE, MINIMAP_PADDING_PX),
     [diagramSize],
   );
 
@@ -50,7 +50,7 @@ export function Minimap({
       y: clientY - rect.top,
     };
     onNavigate(
-      viewportFromMinimapPoint(point, viewport, containerSize, layout),
+      viewportFromMinimapPoint({ point, viewport, containerSize, layout }),
     );
   }
 
@@ -97,7 +97,7 @@ export function Minimap({
         borderColor: 'var(--border-subtle)',
       }}
     >
-      {/* Scaled Diagram preview */}
+      {/* Scaled Diagram preview (safe: Mermaid renders with securityLevel: 'strict') */}
       <div
         className="diagram-svg-host pointer-events-none absolute top-0 left-0 rounded-xl border p-6"
         style={{

@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openDocumentFile, test } from './fixtures';
 
 const MULTI_DIAGRAM_MD = `# System Spec
 
@@ -44,17 +44,13 @@ const PASTED_MMD = `sequenceDiagram
   Worker-->>Browser: SVG markup
 `;
 
-test.describe('Ticket 02: Drag-and-drop, paste, and multi-Diagram Markdown', () => {
+test.describe('Document inputs and multi-Diagram Markdown', () => {
   test('opens a multi-Diagram .md Document, switches Diagrams via click and keyboard, and isolates syntax errors', async ({
     page,
   }) => {
     await page.goto('/');
 
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'system-spec.md',
-      mimeType: 'text/markdown',
-      buffer: Buffer.from(MULTI_DIAGRAM_MD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'system-spec.md', MULTI_DIAGRAM_MD);
 
     await expect(page.getByText('system-spec.md')).toBeVisible();
 
@@ -98,33 +94,38 @@ test.describe('Ticket 02: Drag-and-drop, paste, and multi-Diagram Markdown', () 
   }) => {
     await page.goto('/');
 
-    const fileInput = page.locator('input[type="file"]');
-
-    await fileInput.setInputFiles({
-      name: 'valid.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(PASTED_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'valid.mmd', PASTED_MMD);
 
     const stage = page.locator('[data-testid="diagram-stage"] svg');
     await expect(stage).toContainText('Render SVG');
-    // Single-Diagram Document keeps switcher hidden
     await expect(page.getByRole('navigation', { name: /diagrams/i })).toHaveCount(0);
 
-    // Open a .md Document with zero Mermaid definitions
-    await fileInput.setInputFiles({
-      name: 'release-notes.md',
-      mimeType: 'text/markdown',
-      buffer: Buffer.from(ZERO_DIAGRAM_MD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'release-notes.md', ZERO_DIAGRAM_MD);
 
     await expect(page.getByRole('status')).toContainText(/no mermaid diagrams found/i);
-    // Previous valid Document remains intact
     await expect(page.getByText('valid.mmd')).toBeVisible();
     await expect(stage).toContainText('Render SVG');
   });
 
-  test('opens a Document via window drag-and-drop with drop overlay feedback', async ({ page }) => {
+  test('shows an empty-Document notice and preserves the active Document', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    await openDocumentFile(page, 'valid.mmd', PASTED_MMD);
+    const stage = page.locator('[data-testid="diagram-stage"] svg');
+    await expect(stage).toContainText('Render SVG');
+
+    await openDocumentFile(page, 'blank.mmd', '   \n\t  ');
+
+    await expect(page.getByRole('status')).toContainText(/selected document is empty/i);
+    await expect(page.getByText('valid.mmd')).toBeVisible();
+    await expect(stage).toContainText('Render SVG');
+  });
+
+  test('opens a Document via window drag-and-drop with drop overlay feedback', async ({
+    page,
+  }) => {
     await page.goto('/');
 
     const dataTransfer = await page.evaluateHandle((content) => {
@@ -144,10 +145,9 @@ test.describe('Ticket 02: Drag-and-drop, paste, and multi-Diagram Markdown', () 
     await expect(page.locator('[data-testid="diagram-stage"] svg')).toContainText('Request token');
   });
 
-  test('opens a Document via global paste event and via the Paste dialog', async ({ page }) => {
+  test('opens a Document via global paste event', async ({ page }) => {
     await page.goto('/');
 
-    // Simulate global Ctrl+V paste outside inputs
     await page.evaluate((text) => {
       const dt = new DataTransfer();
       dt.setData('text/plain', text);
@@ -161,9 +161,12 @@ test.describe('Ticket 02: Drag-and-drop, paste, and multi-Diagram Markdown', () 
 
     await expect(page.getByText('Pasted Document')).toBeVisible();
     await expect(page.locator('[data-testid="diagram-stage"] svg')).toContainText('Render SVG');
+  });
 
-    // Open Paste dialog from Top HUD and submit multi-Diagram Markdown
-    await page.getByRole('button', { name: /^paste$/i }).click();
+  test('opens a multi-Diagram Document via the Paste dialog', async ({ page }) => {
+    await page.goto('/');
+
+    await page.getByRole('button', { name: /^paste$/i }).first().click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 

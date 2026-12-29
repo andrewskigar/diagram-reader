@@ -1,6 +1,11 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, Palette } from 'lucide-react';
-import { THEMES, getThemeById, type ThemeId } from '../theme/themes';
+import {
+  THEMES,
+  getThemeById,
+  isThemeId,
+  type ThemeId,
+} from '../theme/themes';
 
 interface ThemeMenuProps {
   themeId: ThemeId;
@@ -48,7 +53,11 @@ export function ThemeMenu({ themeId, onThemeChange }: ThemeMenuProps) {
 
           <DropdownMenu.RadioGroup
             value={themeId}
-            onValueChange={(value) => onThemeChange(value as ThemeId)}
+            onValueChange={(value) => {
+              if (isThemeId(value)) {
+                onThemeChange(value);
+              }
+            }}
           >
             {THEMES.map((theme) => (
               <DropdownMenu.RadioItem

@@ -1,12 +1,19 @@
 import ibmPlex400Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url';
 import ibmPlex500Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2?url';
 import ibmPlex600Url from '@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2?url';
-import type { DiagramTheme } from '../theme/themes';
+import { DIAGRAM_FONT_FAMILY, type DiagramTheme } from '../theme/themes';
 import type { Rect, Size } from '../viewport/geometry';
 
-const EXPORT_PADDING = 24;
-const MAX_CANVAS_DIMENSION = 8192;
+const EXPORT_PADDING_PX = 24;
+const MAX_CANVAS_DIMENSION_PX = 8192;
 const MAX_CANVAS_PIXELS = 33_554_432;
+const MIN_EXPORT_SCALE = 2;
+const FONT_FETCH_TIMEOUT_MS = 5000;
+const OBJECT_URL_REVOKE_DELAY_MS = 1000;
+
+export type ExportResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: string };
 
 const BUNDLED_FONT_FACES: readonly { weight: number; url: string }[] = [
   { weight: 400, url: ibmPlex400Url },
@@ -14,8 +21,20 @@ const BUNDLED_FONT_FACES: readonly { weight: number; url: string }[] = [
   { weight: 600, url: ibmPlex600Url },
 ];
 
-let cachedEmbeddedFontCssPromise: Promise<string> | null = null;
+let cachedEmbeddedFontCss: string | null = null;
+let pendingEmbeddedFontCss: Promise<string> | null = null;
 
+function formatExportError(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message.trim()) {
+    return err.message.trim();
+  }
+  return fallback;
+}
+
+/**
+ * Converts a Diagram title into a safe lowercase kebab-case filename with the given
+ * extension, falling back to `diagram.<extension>` when no ASCII alphanumerics exist.
+ */
 export function sanitizeExportFilename(
   title: string,
   extension: 'svg' | 'png',
@@ -27,17 +46,23 @@ export function sanitizeExportFilename(
   return `${slug || 'diagram'}.${extension}`;
 }
 
+/**
+ * Computes integer PNG rasterization dimensions for `svgSize`.
+ *
+ * Enforces a minimum 2x pixel density (`MIN_EXPORT_SCALE`) for crisp exports while
+ * clamping output within browser canvas dimension (`8192px`) and area (`33.5MP`) limits.
+ */
 export function computeExportCanvasSize(
   svgSize: Size,
-  desiredScale = 2,
+  desiredScale = MIN_EXPORT_SCALE,
 ): { readonly width: number; readonly height: number; readonly scale: number } {
   const safeW = Math.max(1, svgSize.width);
   const safeH = Math.max(1, svgSize.height);
-  let scale = Math.max(2, desiredScale);
+  let scale = Math.max(MIN_EXPORT_SCALE, desiredScale);
 
   const dimLimitScale = Math.min(
-    MAX_CANVAS_DIMENSION / safeW,
-    MAX_CANVAS_DIMENSION / safeH,
+    MAX_CANVAS_DIMENSION_PX / safeW,
+    MAX_CANVAS_DIMENSION_PX / safeH,
   );
   if (scale > dimLimitScale) {
     scale = dimLimitScale;
@@ -103,7 +128,12 @@ async function buildEmbeddedFontCss(): Promise<string> {
 
   for (const font of BUNDLED_FONT_FACES) {
     try {
-      const response = await fetch(font.url);
+      const signal =
+        typeof AbortSignal !== 'undefined' &&
+        typeof AbortSignal.timeout === 'function'
+          ? AbortSignal.timeout(FONT_FETCH_TIMEOUT_MS)
+          : undefined;
+      const response = await fetch(font.url, { signal });
       if (!response.ok) continue;
       const base64 = arrayBufferToBase64(await response.arrayBuffer());
       rules.push(
@@ -117,25 +147,43 @@ async function buildEmbeddedFontCss(): Promise<string> {
   return rules.join('\n');
 }
 
-function getEmbeddedFontCss(): Promise<string> {
-  if (!cachedEmbeddedFontCssPromise) {
-    cachedEmbeddedFontCssPromise = buildEmbeddedFontCss();
+async function getEmbeddedFontCss(): Promise<string> {
+  if (cachedEmbeddedFontCss !== null) {
+    return cachedEmbeddedFontCss;
   }
-  return cachedEmbeddedFontCssPromise;
+
+  if (!pendingEmbeddedFontCss) {
+    pendingEmbeddedFontCss = buildEmbeddedFontCss().finally(() => {
+      pendingEmbeddedFontCss = null;
+    });
+  }
+
+  const css = await pendingEmbeddedFontCss;
+  if (css) {
+    cachedEmbeddedFontCss = css;
+  }
+  return css;
 }
 
+/**
+ * Clones a rendered SVG element into self-contained XML markup with padded viewBox,
+ * themed background fill, and embedded IBM Plex Sans WOFF2 `@font-face` rules.
+ */
 export async function prepareStandaloneSvg(
   svgEl: SVGSVGElement,
   theme: DiagramTheme,
 ): Promise<PreparedSvg> {
   const embeddedFonts = await getEmbeddedFontCss();
-  const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  const clone = svgEl.cloneNode(true);
+  if (!(clone instanceof SVGSVGElement)) {
+    throw new Error('Could not clone SVG element for export.');
+  }
   const vb = parseViewBox(svgEl);
 
-  const paddedX = vb.x - EXPORT_PADDING;
-  const paddedY = vb.y - EXPORT_PADDING;
-  const totalWidth = Math.ceil(vb.width + EXPORT_PADDING * 2);
-  const totalHeight = Math.ceil(vb.height + EXPORT_PADDING * 2);
+  const paddedX = vb.x - EXPORT_PADDING_PX;
+  const paddedY = vb.y - EXPORT_PADDING_PX;
+  const totalWidth = Math.ceil(vb.width + EXPORT_PADDING_PX * 2);
+  const totalHeight = Math.ceil(vb.height + EXPORT_PADDING_PX * 2);
 
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
@@ -148,14 +196,13 @@ export async function prepareStandaloneSvg(
   clone.style.removeProperty('max-width');
   clone.style.backgroundColor = theme.exportBackground;
 
-  const textColor = String(theme.mermaidVariables.textColor ?? '#111827');
   const styleEl = globalThis.document.createElementNS(
     'http://www.w3.org/2000/svg',
     'style',
   );
   styleEl.textContent = [
     embeddedFonts,
-    `svg, svg text, svg tspan, svg foreignObject { font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif; color: ${textColor}; }`,
+    `svg, svg text, svg tspan, svg foreignObject { font-family: ${DIAGRAM_FONT_FAMILY}; color: ${theme.textColor}; }`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -194,27 +241,22 @@ function triggerBlobDownload(blob: Blob, filename: string): void {
   globalThis.document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), OBJECT_URL_REVOKE_DELAY_MS);
 }
 
-export async function downloadDiagramSvg(
-  svgEl: SVGSVGElement,
-  diagramTitle: string,
-  theme: DiagramTheme,
-): Promise<void> {
-  const prepared = await prepareStandaloneSvg(svgEl, theme);
-  const blob = new Blob([prepared.markup], {
-    type: 'image/svg+xml;charset=utf-8',
-  });
-  triggerBlobDownload(blob, sanitizeExportFilename(diagramTitle, 'svg'));
-}
-
+/**
+ * Rasterizes the rendered SVG element onto an offscreen canvas and encodes a PNG Blob.
+ * Throws if image decoding, 2D context creation, or PNG encoding fails.
+ */
 export async function renderSvgToPngBlob(
   svgEl: SVGSVGElement,
   theme: DiagramTheme,
 ): Promise<Blob> {
   const prepared = await prepareStandaloneSvg(svgEl, theme);
-  const desiredScale = Math.min(3, Math.max(2, window.devicePixelRatio || 2));
+  const desiredScale = Math.min(
+    3,
+    Math.max(MIN_EXPORT_SCALE, window.devicePixelRatio || MIN_EXPORT_SCALE),
+  );
   const target = computeExportCanvasSize(
     { width: prepared.width, height: prepared.height },
     desiredScale,
@@ -254,19 +296,50 @@ export async function renderSvgToPngBlob(
   return blob;
 }
 
+/** Downloads a standalone `.svg` file for `svgEl`, returning a typed `ExportResult`. */
+export async function downloadDiagramSvg(
+  svgEl: SVGSVGElement,
+  diagramTitle: string,
+  theme: DiagramTheme,
+): Promise<ExportResult> {
+  try {
+    const prepared = await prepareStandaloneSvg(svgEl, theme);
+    const blob = new Blob([prepared.markup], {
+      type: 'image/svg+xml;charset=utf-8',
+    });
+    triggerBlobDownload(blob, sanitizeExportFilename(diagramTitle, 'svg'));
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatExportError(err, 'Failed to export SVG.'),
+    };
+  }
+}
+
+/** Downloads a high-DPI `.png` file for `svgEl`, returning a typed `ExportResult`. */
 export async function downloadDiagramPng(
   svgEl: SVGSVGElement,
   diagramTitle: string,
   theme: DiagramTheme,
-): Promise<void> {
-  const blob = await renderSvgToPngBlob(svgEl, theme);
-  triggerBlobDownload(blob, sanitizeExportFilename(diagramTitle, 'png'));
+): Promise<ExportResult> {
+  try {
+    const blob = await renderSvgToPngBlob(svgEl, theme);
+    triggerBlobDownload(blob, sanitizeExportFilename(diagramTitle, 'png'));
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatExportError(err, 'Failed to export PNG.'),
+    };
+  }
 }
 
+/** Copies a high-DPI PNG rendering of `svgEl` to the system clipboard. */
 export async function copyDiagramPngToClipboard(
   svgEl: SVGSVGElement,
   theme: DiagramTheme,
-): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }> {
+): Promise<ExportResult> {
   if (
     typeof navigator === 'undefined' ||
     !navigator.clipboard?.write ||
@@ -283,12 +356,12 @@ export async function copyDiagramPngToClipboard(
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
     return { ok: true };
   } catch (err) {
+    const detail = formatExportError(err, '');
     return {
       ok: false,
-      error:
-        err instanceof Error && err.message
-          ? `Could not copy PNG: ${err.message}`
-          : 'Could not copy PNG to clipboard.',
+      error: detail
+        ? `Could not copy PNG: ${detail}`
+        : 'Could not copy PNG to clipboard.',
     };
   }
 }

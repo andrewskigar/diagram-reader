@@ -1,18 +1,41 @@
-import { measureStageContext } from '../dom/domHelpers';
 import type { Rect } from '../viewport/geometry';
 
+/** A single in-diagram text match positioned in unscaled stage coordinates (px). */
 export interface DiagramSearchMatch {
   readonly id: string;
   readonly rect: Rect;
 }
 
+interface StageMeasurementContext {
+  readonly svg: SVGSVGElement;
+  readonly stageRect: DOMRect;
+  readonly scale: number;
+}
+
 const SKIP_TAGS = new Set(['style', 'script', 'title', 'desc', 'defs']);
-const HIGHLIGHT_PAD_X = 3;
-const HIGHLIGHT_PAD_Y = 2;
+const HIGHLIGHT_PAD_X_PX = 3;
+const HIGHLIGHT_PAD_Y_PX = 2;
+// Bucket vertical positions into approximate visual rows so matches cycle top-to-bottom, left-to-right
+const ROW_SORT_BUCKET_PX = 14;
 
 interface CharPos {
   readonly node: Text;
   readonly offset: number;
+}
+
+function measureStageContext(
+  stageEl: HTMLElement,
+): StageMeasurementContext | null {
+  const svg = stageEl.querySelector('svg');
+  if (!svg) return null;
+
+  const stageRect = stageEl.getBoundingClientRect();
+  if (stageRect.width <= 0 || stageEl.offsetWidth <= 0) return null;
+
+  const scale = stageRect.width / stageEl.offsetWidth;
+  if (scale <= 0) return null;
+
+  return { svg, stageRect, scale };
 }
 
 function isInsideSkippedTag(node: Node): boolean {
@@ -57,10 +80,8 @@ function getLogicalTextContainer(node: Text, svg: SVGSVGElement): Element {
 function collectContainerMatches(
   textNodes: readonly Text[],
   query: string,
-  stageRect: DOMRect,
-  scale: number,
-  outRects: Rect[],
-): void {
+  stageContext: StageMeasurementContext,
+): Rect[] {
   // Build normalized full string with exact char -> (Text, offset) map so queries
   // spanning multiple <tspan> or <br> wrapped nodes match seamlessly.
   const chars: string[] = [];
@@ -95,8 +116,10 @@ function collectContainerMatches(
     }
   }
 
+  const { stageRect, scale } = stageContext;
   const fullText = chars.join('');
   const range = globalThis.document.createRange();
+  const rects: Rect[] = [];
   let startIndex = fullText.indexOf(query);
 
   while (startIndex !== -1) {
@@ -125,19 +148,26 @@ function collectContainerMatches(
       }
 
       if (box.width > 0 && box.height > 0) {
-        outRects.push({
-          x: (box.left - stageRect.left) / scale - HIGHLIGHT_PAD_X,
-          y: (box.top - stageRect.top) / scale - HIGHLIGHT_PAD_Y,
-          width: box.width / scale + HIGHLIGHT_PAD_X * 2,
-          height: box.height / scale + HIGHLIGHT_PAD_Y * 2,
+        rects.push({
+          x: (box.left - stageRect.left) / scale - HIGHLIGHT_PAD_X_PX,
+          y: (box.top - stageRect.top) / scale - HIGHLIGHT_PAD_Y_PX,
+          width: box.width / scale + HIGHLIGHT_PAD_X_PX * 2,
+          height: box.height / scale + HIGHLIGHT_PAD_Y_PX * 2,
         });
       }
     }
 
     startIndex = fullText.indexOf(query, startIndex + query.length);
   }
+
+  return rects;
 }
 
+/**
+ * Finds case-insensitive, whitespace-normalized text matches inside the rendered SVG
+ * within `stageEl`, returning highlight boxes in unscaled stage coordinates sorted in
+ * visual reading order. Does not mutate the SVG DOM.
+ */
 export function findDiagramMatches(
   stageEl: HTMLElement,
   rawQuery: string,
@@ -145,10 +175,10 @@ export function findDiagramMatches(
   const query = rawQuery.trim().replace(/\s+/g, ' ').toLowerCase();
   if (!query) return [];
 
-  const ctx = measureStageContext(stageEl);
-  if (!ctx) return [];
+  const stageContext = measureStageContext(stageEl);
+  if (!stageContext) return [];
 
-  const { svg, stageRect, scale } = ctx;
+  const { svg } = stageContext;
   const walker = globalThis.document.createTreeWalker(svg, NodeFilter.SHOW_TEXT);
   const byContainer = new Map<Element, Text[]>();
 
@@ -168,11 +198,13 @@ export function findDiagramMatches(
 
   const rawRects: Rect[] = [];
   for (const textNodes of byContainer.values()) {
-    collectContainerMatches(textNodes, query, stageRect, scale, rawRects);
+    rawRects.push(...collectContainerMatches(textNodes, query, stageContext));
   }
 
   rawRects.sort((a, b) => {
-    const rowDiff = Math.round(a.y / 14) - Math.round(b.y / 14);
+    const rowDiff =
+      Math.round(a.y / ROW_SORT_BUCKET_PX) -
+      Math.round(b.y / ROW_SORT_BUCKET_PX);
     if (rowDiff !== 0) return rowDiff;
     return a.x - b.x;
   });

@@ -1,9 +1,11 @@
+/** A single Mermaid definition extracted from a Document. */
 export interface Diagram {
   readonly id: string;
   readonly title: string;
   readonly definition: string;
 }
 
+/** A loaded `.mmd` file, `.md` file, or pasted text containing one or more Diagrams. */
 export interface Document {
   readonly title: string;
   readonly diagrams: readonly Diagram[];
@@ -18,6 +20,12 @@ interface RawExtractedDiagram {
   readonly heading: string | null;
 }
 
+interface ParsedFenceOpen {
+  readonly char: '`' | '~';
+  readonly length: number;
+  readonly info: string;
+}
+
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/;
 const ATX_HEADING_RE = /^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/;
 
@@ -29,6 +37,20 @@ function stripExtension(filename: string): string {
 
 function isMarkdownFilename(filename: string): boolean {
   return /\.(md|markdown)$/i.test(filename);
+}
+
+function parseFenceOpen(line: string): ParsedFenceOpen | null {
+  const match = FENCE_OPEN_RE.exec(line);
+  if (!match) return null;
+
+  const marker = match[1];
+  const info = match[2] ?? '';
+  const char: '`' | '~' = marker[0] === '~' ? '~' : '`';
+  if (char === '`' && info.includes('`')) {
+    return null;
+  }
+
+  return { char, length: marker.length, info };
 }
 
 function isClosingFence(
@@ -86,18 +108,12 @@ function scanMarkdownMermaid(text: string): RawExtractedDiagram[] {
       continue;
     }
 
-    const fenceMatch = FENCE_OPEN_RE.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const info = fenceMatch[2] ?? '';
-      const char = marker[0] as '`' | '~';
-      if (char === '`' && info.includes('`')) {
-        continue;
-      }
+    const fenceOpen = parseFenceOpen(line);
+    if (fenceOpen) {
       openFence = {
-        char,
-        length: marker.length,
-        isMermaid: isMermaidInfoString(info, char),
+        char: fenceOpen.char,
+        length: fenceOpen.length,
+        isMermaid: isMermaidInfoString(fenceOpen.info, fenceOpen.char),
         lines: [],
         heading: lastHeading,
       };
@@ -117,16 +133,13 @@ function scanMarkdownMermaid(text: string): RawExtractedDiagram[] {
 function stripOuterMermaidFence(text: string): string {
   const lines = text.split('\n');
   const firstLine = lines[0] ?? '';
-  const openMatch = FENCE_OPEN_RE.exec(firstLine);
-  if (!openMatch) return text;
-
-  const marker = openMatch[1];
-  const info = openMatch[2] ?? '';
-  const char = marker[0] as '`' | '~';
-  if (!isMermaidInfoString(info, char)) return text;
+  const fenceOpen = parseFenceOpen(firstLine);
+  if (!fenceOpen || !isMermaidInfoString(fenceOpen.info, fenceOpen.char)) {
+    return text;
+  }
 
   const lastLine = lines[lines.length - 1] ?? '';
-  const bodyLines = isClosingFence(lastLine, char, marker.length)
+  const bodyLines = isClosingFence(lastLine, fenceOpen.char, fenceOpen.length)
     ? lines.slice(1, -1)
     : lines.slice(1);
 
@@ -156,6 +169,13 @@ function buildNamedDiagrams(rawDiagrams: readonly RawExtractedDiagram[]): Diagra
   });
 }
 
+/**
+ * Extracts a `Document` and its Mermaid `Diagram` definitions from raw text.
+ *
+ * - `.md`/`.markdown` filenames extract fenced `mermaid` blocks only (returning `no-diagrams` if none exist).
+ * - Other filenames treat the content as a single standalone Diagram (stripping an accidental outer fence).
+ * - Omitting `filename` auto-detects pasted Markdown with fenced Mermaid blocks vs. raw Mermaid text.
+ */
 export function extractDocument(
   rawText: string,
   filename?: string,

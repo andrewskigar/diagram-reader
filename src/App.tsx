@@ -1,14 +1,17 @@
-import { Check, X } from 'lucide-react';
+import { Check, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   DiagramCanvas,
-  type RenderedDiagramState,
+  type DiagramRenderState,
 } from './components/DiagramCanvas';
+import { DiagramSwitcher } from './components/DiagramSwitcher';
 import { DropOverlay } from './components/DropOverlay';
 import { EmptyState } from './components/EmptyState';
+import { ExportMenu } from './components/ExportMenu';
 import { PasteDialog } from './components/PasteDialog';
+import { ThemeMenu } from './components/ThemeMenu';
 import { TopHud } from './components/TopHud';
-import { isEditableElement } from './dom/domHelpers';
+import { isEditableElement } from './dom/keyboardTarget';
 import { extractDocument, type Document } from './domain/document';
 import {
   copyDiagramPngToClipboard,
@@ -36,8 +39,9 @@ export function App() {
   const [pasteDialogOpen, setPasteDialogOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
-  const [rendered, setRendered] = useState<RenderedDiagramState | null>(null);
-  const [isRendering, setIsRendering] = useState(false);
+  const [renderState, setRenderState] = useState<DiagramRenderState>({
+    kind: 'idle',
+  });
 
   const { toast, showToast, clearToast } = useStatusToast();
 
@@ -62,6 +66,11 @@ export function App() {
     setSearchOpen(false);
   }, []);
 
+  const selectDiagram = useCallback((index: number) => {
+    setActiveDiagramIndex(index);
+    setSearchOpen(false);
+  }, []);
+
   const loadRawDocument = useCallback(
     (rawText: string, filename?: string) => {
       const extracted = extractDocument(rawText, filename);
@@ -80,6 +89,7 @@ export function App() {
       }
 
       clearToast();
+      setSearchOpen(false);
       setDocumentKey((key) => key + 1);
       setActiveDocument(extracted.document);
       setActiveDiagramIndex(0);
@@ -87,30 +97,72 @@ export function App() {
     [showToast, clearToast],
   );
 
-  const { isDragging, dropHandlers } = useDocumentDrop(loadRawDocument);
+  const handleDropError = useCallback(
+    (message: string) => {
+      showToast(message, 'error');
+    },
+    [showToast],
+  );
+
+  const { isDragging, dropHandlers } = useDocumentDrop(
+    loadRawDocument,
+    handleDropError,
+  );
 
   useEffect(() => {
     if (!activeDiagram) {
-      setRendered(null);
-      setIsRendering(false);
+      setRenderState({ kind: 'idle' });
       return;
     }
 
     let cancelled = false;
-    setIsRendering(true);
+    const targetDocumentKey = documentKey;
+    const targetDiagramId = activeDiagram.id;
+    const targetThemeId = themeId;
 
-    void renderMermaidDiagram(activeDiagram.definition, themeId).then(
+    setRenderState((prev) => {
+      // Keep the prior SVG on screen only during a theme re-render of the same Diagram
+      const previous =
+        prev.kind === 'ready' &&
+        prev.documentKey === targetDocumentKey &&
+        prev.diagramId === targetDiagramId
+          ? prev
+          : prev.kind === 'rendering' &&
+              prev.previous?.documentKey === targetDocumentKey &&
+              prev.previous?.diagramId === targetDiagramId
+            ? prev.previous
+            : null;
+      return { kind: 'rendering', previous };
+    });
+
+    void renderMermaidDiagram(activeDiagram.definition, targetThemeId).then(
       (result) => {
         if (cancelled) return;
-        setRendered({ diagramId: activeDiagram.id, result });
-        setIsRendering(false);
+        if (result.ok) {
+          setRenderState({
+            kind: 'ready',
+            documentKey: targetDocumentKey,
+            diagramId: targetDiagramId,
+            themeId: targetThemeId,
+            svg: result.svg,
+            diagramType: result.diagramType,
+          });
+        } else {
+          setRenderState({
+            kind: 'error',
+            documentKey: targetDocumentKey,
+            diagramId: targetDiagramId,
+            themeId: targetThemeId,
+            error: result.error,
+          });
+        }
       },
     );
 
     return () => {
       cancelled = true;
     };
-  }, [activeDiagram, themeId]);
+  }, [activeDiagram, documentKey, themeId]);
 
   // Global Ctrl+V paste outside inputs/textareas
   useEffect(() => {
@@ -145,9 +197,11 @@ export function App() {
       if (isPrev) {
         event.preventDefault();
         setActiveDiagramIndex((idx) => Math.max(0, idx - 1));
+        setSearchOpen(false);
       } else if (isNext) {
         event.preventDefault();
         setActiveDiagramIndex((idx) => Math.min(diagrams.length - 1, idx + 1));
+        setSearchOpen(false);
       }
     }
 
@@ -162,12 +216,11 @@ export function App() {
   const handleDownloadSvg = useCallback(() => {
     const svg = getActiveSvgElement();
     if (!svg || !activeDiagram) return;
-    void downloadDiagramSvg(svg, activeDiagram.title, getThemeById(themeId)).catch(
-      (err) => {
-        showToast(
-          err instanceof Error ? err.message : 'Failed to export SVG.',
-          'error',
-        );
+    void downloadDiagramSvg(svg, activeDiagram.title, getThemeById(themeId)).then(
+      (res) => {
+        if (!res.ok) {
+          showToast(res.error, 'error');
+        }
       },
     );
   }, [getActiveSvgElement, activeDiagram, themeId, showToast]);
@@ -175,12 +228,11 @@ export function App() {
   const handleDownloadPng = useCallback(() => {
     const svg = getActiveSvgElement();
     if (!svg || !activeDiagram) return;
-    void downloadDiagramPng(svg, activeDiagram.title, getThemeById(themeId)).catch(
-      (err) => {
-        showToast(
-          err instanceof Error ? err.message : 'Failed to export PNG.',
-          'error',
-        );
+    void downloadDiagramPng(svg, activeDiagram.title, getThemeById(themeId)).then(
+      (res) => {
+        if (!res.ok) {
+          showToast(res.error, 'error');
+        }
       },
     );
   }, [getActiveSvgElement, activeDiagram, themeId, showToast]);
@@ -201,16 +253,25 @@ export function App() {
     fileInputRef.current?.click();
   }
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0];
     event.target.value = '';
     if (!selected) return;
 
-    const text = await selected.text();
-    loadRawDocument(text, selected.name);
+    void selected
+      .text()
+      .then((text) => {
+        loadRawDocument(text, selected.name);
+      })
+      .catch(() => {
+        showToast(`Could not read ${selected.name}.`, 'error');
+      });
   }
 
-  const hasValidDiagram = Boolean(rendered?.result.ok);
+  const hasValidDiagram =
+    renderState.kind === 'ready' &&
+    renderState.documentKey === documentKey &&
+    renderState.diagramId === activeDiagram?.id;
 
   return (
     <main className="drafting-canvas relative h-full w-full" {...dropHandlers}>
@@ -225,17 +286,39 @@ export function App() {
 
       <TopHud
         documentTitle={activeDocument?.title ?? null}
-        diagrams={diagrams}
-        activeDiagramIndex={activeDiagramIndex}
-        canSearch={hasValidDiagram}
-        canExport={hasValidDiagram}
-        themeId={themeId}
-        onSelectDiagram={setActiveDiagramIndex}
-        onSearchClick={openSearch}
-        onThemeChange={handleThemeChange}
-        onDownloadSvg={handleDownloadSvg}
-        onDownloadPng={handleDownloadPng}
-        onCopyPng={handleCopyPng}
+        center={
+          <DiagramSwitcher
+            diagrams={diagrams}
+            activeIndex={activeDiagramIndex}
+            onSelect={selectDiagram}
+          />
+        }
+        actions={
+          <>
+            {hasValidDiagram && (
+              <button
+                type="button"
+                aria-label="Search Diagram"
+                title="Find in Diagram (Ctrl+F)"
+                onClick={openSearch}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-primary)]"
+                style={{ color: 'var(--ink-secondary)' }}
+              >
+                <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            <ThemeMenu themeId={themeId} onThemeChange={handleThemeChange} />
+
+            {hasValidDiagram && (
+              <ExportMenu
+                onDownloadSvg={handleDownloadSvg}
+                onDownloadPng={handleDownloadPng}
+                onCopyPng={handleCopyPng}
+              />
+            )}
+          </>
+        }
         onOpenClick={openFilePicker}
         onPasteClick={() => setPasteDialogOpen(true)}
       />
@@ -280,8 +363,7 @@ export function App() {
       {activeDocument ? (
         <DiagramCanvas
           documentKey={documentKey}
-          rendered={rendered}
-          isRendering={isRendering}
+          renderState={renderState}
           shortcutsDisabled={pasteDialogOpen}
           searchOpen={searchOpen}
           searchFocusNonce={searchFocusNonce}

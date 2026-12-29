@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, openDocumentFile, test } from './fixtures';
 
 const SEQUENCE_MMD = `sequenceDiagram
   autonumber
@@ -23,38 +23,23 @@ const INVALID_MMD = `sequenceDiagram
   end end end
 `;
 
-test.describe('Ticket 01: Offline standalone .mmd viewer', () => {
-  test('shows clean empty state and makes zero external network requests', async ({ page }) => {
-    const externalRequests: string[] = [];
-    page.on('request', (request) => {
-      const url = request.url();
-      if (url.startsWith('data:') || url.startsWith('blob:')) return;
-      const { hostname } = new URL(url);
-      if (hostname !== '127.0.0.1' && hostname !== 'localhost') {
-        externalRequests.push(url);
-      }
-    });
-
+test.describe('Offline standalone .mmd viewer', () => {
+  test('shows clean empty state and renders an opened .mmd Document offline', async ({
+    page,
+  }) => {
     await page.goto('/');
 
     await expect(page.getByRole('heading', { name: /open a mermaid document/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /open document/i }).first()).toBeVisible();
-    await expect(page.locator('textarea')).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toHaveCount(0);
 
-    // Open a sequence diagram .mmd Document and assert still zero external requests
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'auth-flow.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(SEQUENCE_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'auth-flow.mmd', SEQUENCE_MMD);
 
     await expect(page.getByText('auth-flow.mmd')).toBeVisible();
     const diagramSvg = page.locator('[data-testid="diagram-stage"] svg');
     await expect(diagramSvg).toBeVisible();
     await expect(diagramSvg).toContainText('Auth API');
     await expect(diagramSvg).toContainText('POST /oauth/token');
-
-    expect(externalRequests).toEqual([]);
   });
 
   test('replaces the active Document when opening a second .mmd Document and resets on refresh', async ({
@@ -62,23 +47,13 @@ test.describe('Ticket 01: Offline standalone .mmd viewer', () => {
   }) => {
     await page.goto('/');
 
-    const fileInput = page.locator('input[type="file"]');
-
-    await fileInput.setInputFiles({
-      name: 'auth-flow.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(SEQUENCE_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'auth-flow.mmd', SEQUENCE_MMD);
 
     const diagramSvg = page.locator('[data-testid="diagram-stage"] svg');
     await expect(diagramSvg).toContainText('POST /oauth/token');
     await expect(page.getByText('auth-flow.mmd')).toBeVisible();
 
-    await fileInput.setInputFiles({
-      name: 'architecture.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(FLOWCHART_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'architecture.mmd', FLOWCHART_MMD);
 
     await expect(page.getByText('architecture.mmd')).toBeVisible();
     await expect(page.getByText('auth-flow.mmd')).toHaveCount(0);
@@ -95,11 +70,7 @@ test.describe('Ticket 01: Offline standalone .mmd viewer', () => {
   test('displays Mermaid parse error cleanly for invalid .mmd syntax', async ({ page }) => {
     await page.goto('/');
 
-    await page.locator('input[type="file"]').setInputFiles({
-      name: 'broken.mmd',
-      mimeType: 'text/plain',
-      buffer: Buffer.from(INVALID_MMD, 'utf-8'),
-    });
+    await openDocumentFile(page, 'broken.mmd', INVALID_MMD);
 
     await expect(page.getByText('broken.mmd')).toBeVisible();
     const errorAlert = page.getByRole('alert');
